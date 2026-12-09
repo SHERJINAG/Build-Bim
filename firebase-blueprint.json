@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated BuildBIM AI user profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name."
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserProject": {
+      "title": "UserProject",
+      "description": "Saved BuildBIM AI 3D building project owned by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique project ID matching document ID."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Project title."
+        },
+        "buildingType": {
+          "type": "string",
+          "description": "Building typology (Residential House, Hospital, etc.)."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonic project revision number."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp displayed in BIM reports."
+        },
+        "spec": {
+          "type": "object",
+          "description": "Full ProjectSpec configuration including custom 2D floor plans and paint palette."
+        },
+        "elements": {
+          "type": "array",
+          "description": "All generated and user-placed 3D BIM elements."
+        },
+        "rooms": {
+          "type": "array",
+          "description": "Room zones with dimensions and finishes."
+        },
+        "history": {
+          "type": "array",
+          "description": "Recent saved revision entries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "buildingType",
+        "version",
+        "clientUpdatedAt",
+        "spec",
+        "elements",
+        "rooms",
+        "history",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile documents keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/UserProject"
+      },
+      "description": "User-owned saved BIM projects subcollection."
+    }
+  }
+}

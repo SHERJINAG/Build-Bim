@@ -1,0 +1,6662 @@
+[
+  {
+    "id": "PRJ-MX4VN27D",
+    "version": 2,
+    "updatedAt": "2026-12-01T15:54:11.382Z",
+    "spec": {
+      "projectName": "Kaveri Residence — Tamil Nadu G+1 Villa",
+      "location": "Chennai, Tamil Nadu",
+      "buildingType": "Residential House",
+      "plotWidthM": 12.192,
+      "plotLengthM": 18.288,
+      "floorsCount": 2,
+      "floorHeightM": 3.1,
+      "budgetInr": 6800000,
+      "concreteGrade": "M25",
+      "steelGrade": "Fe500",
+      "wallMaterial": "Clay Brick",
+      "foundationType": "Isolated Footing",
+      "roofStyle": "Pergola Hybrid",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "includeParking": true,
+      "includeBalcony": true,
+      "includeTerrace": true,
+      "includeInteriors": true,
+      "includePlumbing": true,
+      "includeElectrical": true,
+      "includeHvac": true,
+      "includeExterior": true
+    },
+    "elements": [
+      {
+        "bimId": "FND-EXC-001",
+        "name": "Excavation Pit F-11",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          -4.877,
+          -1.55,
+          -7.68
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-001",
+        "name": "PCC Bed F-11",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.55,
+          -7.68
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-001",
+        "name": "Isolated Footing F-11",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.45,
+          -7.68
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-001",
+        "name": "Column Pedestal P-11",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          -1,
+          -7.68
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-001",
+        "name": "Footing Steel Mat R-11",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.4,
+          -7.68
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-002",
+        "name": "Excavation Pit F-12",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          -4.877,
+          -1.55,
+          -3.169
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-002",
+        "name": "PCC Bed F-12",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.55,
+          -3.169
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-002",
+        "name": "Isolated Footing F-12",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.45,
+          -3.169
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-002",
+        "name": "Column Pedestal P-12",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          -1,
+          -3.169
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-002",
+        "name": "Footing Steel Mat R-12",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.4,
+          -3.169
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-003",
+        "name": "Excavation Pit F-13",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          -4.877,
+          -1.55,
+          1.342
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-003",
+        "name": "PCC Bed F-13",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.55,
+          1.342
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-003",
+        "name": "Isolated Footing F-13",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.45,
+          1.342
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-003",
+        "name": "Column Pedestal P-13",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          -1,
+          1.342
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-003",
+        "name": "Footing Steel Mat R-13",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.4,
+          1.342
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-004",
+        "name": "Excavation Pit F-14",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          -4.877,
+          -1.55,
+          5.853
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-004",
+        "name": "PCC Bed F-14",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.55,
+          5.853
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-004",
+        "name": "Isolated Footing F-14",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.45,
+          5.853
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-004",
+        "name": "Column Pedestal P-14",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          -1,
+          5.853
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-004",
+        "name": "Footing Steel Mat R-14",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          -4.877,
+          -1.4,
+          5.853
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-005",
+        "name": "Excavation Pit F-21",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          0,
+          -1.55,
+          -7.68
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-005",
+        "name": "PCC Bed F-21",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.55,
+          -7.68
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-005",
+        "name": "Isolated Footing F-21",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.45,
+          -7.68
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-005",
+        "name": "Column Pedestal P-21",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          0,
+          -1,
+          -7.68
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-005",
+        "name": "Footing Steel Mat R-21",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.4,
+          -7.68
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-006",
+        "name": "Excavation Pit F-22",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          0,
+          -1.55,
+          -3.169
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-006",
+        "name": "PCC Bed F-22",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.55,
+          -3.169
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-006",
+        "name": "Isolated Footing F-22",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.45,
+          -3.169
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-006",
+        "name": "Column Pedestal P-22",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          0,
+          -1,
+          -3.169
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-006",
+        "name": "Footing Steel Mat R-22",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.4,
+          -3.169
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-007",
+        "name": "Excavation Pit F-23",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          0,
+          -1.55,
+          1.342
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-007",
+        "name": "PCC Bed F-23",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.55,
+          1.342
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-007",
+        "name": "Isolated Footing F-23",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.45,
+          1.342
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-007",
+        "name": "Column Pedestal P-23",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          0,
+          -1,
+          1.342
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-007",
+        "name": "Footing Steel Mat R-23",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.4,
+          1.342
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-008",
+        "name": "Excavation Pit F-24",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          0,
+          -1.55,
+          5.853
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-008",
+        "name": "PCC Bed F-24",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.55,
+          5.853
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-008",
+        "name": "Isolated Footing F-24",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.45,
+          5.853
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-008",
+        "name": "Column Pedestal P-24",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          0,
+          -1,
+          5.853
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-008",
+        "name": "Footing Steel Mat R-24",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          0,
+          -1.4,
+          5.853
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-009",
+        "name": "Excavation Pit F-31",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          4.877,
+          -1.55,
+          -7.68
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-009",
+        "name": "PCC Bed F-31",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.55,
+          -7.68
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-009",
+        "name": "Isolated Footing F-31",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.45,
+          -7.68
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-009",
+        "name": "Column Pedestal P-31",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          -1,
+          -7.68
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-009",
+        "name": "Footing Steel Mat R-31",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.4,
+          -7.68
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-010",
+        "name": "Excavation Pit F-32",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          4.877,
+          -1.55,
+          -3.169
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-010",
+        "name": "PCC Bed F-32",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.55,
+          -3.169
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-010",
+        "name": "Isolated Footing F-32",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.45,
+          -3.169
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-010",
+        "name": "Column Pedestal P-32",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          -1,
+          -3.169
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-010",
+        "name": "Footing Steel Mat R-32",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.4,
+          -3.169
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-011",
+        "name": "Excavation Pit F-33",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          4.877,
+          -1.55,
+          1.342
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-011",
+        "name": "PCC Bed F-33",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.55,
+          1.342
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-011",
+        "name": "Isolated Footing F-33",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.45,
+          1.342
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-011",
+        "name": "Column Pedestal P-33",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          -1,
+          1.342
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-011",
+        "name": "Footing Steel Mat R-33",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.4,
+          1.342
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-EXC-012",
+        "name": "Excavation Pit F-34",
+        "discipline": "Foundation",
+        "category": "excavation",
+        "floorLevel": -1,
+        "constructionStage": 1,
+        "position": [
+          4.877,
+          -1.55,
+          5.853
+        ],
+        "dimensions": [
+          1.9,
+          1.55,
+          1.9
+        ],
+        "rotationY": 0,
+        "material": "Soil Excavation",
+        "color": "#8D6E63"
+      },
+      {
+        "bimId": "FND-PCC-012",
+        "name": "PCC Bed F-34",
+        "discipline": "Foundation",
+        "category": "pcc",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.55,
+          5.853
+        ],
+        "dimensions": [
+          1.7,
+          0.1,
+          1.7
+        ],
+        "rotationY": 0,
+        "material": "PCC M10",
+        "color": "#9CA3AF",
+        "concreteGrade": "M10"
+      },
+      {
+        "bimId": "FND-FTG-012",
+        "name": "Isolated Footing F-34",
+        "discipline": "Foundation",
+        "category": "footing",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.45,
+          5.853
+        ],
+        "dimensions": [
+          1.55,
+          0.45,
+          1.55
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#6B7280",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-PED-012",
+        "name": "Column Pedestal P-34",
+        "discipline": "Foundation",
+        "category": "pedestal",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          -1,
+          5.853
+        ],
+        "dimensions": [
+          0.33,
+          1,
+          0.44
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#71717A",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "RBR-FTG-012",
+        "name": "Footing Steel Mat R-34",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": -1,
+        "constructionStage": 2,
+        "position": [
+          4.877,
+          -1.4,
+          5.853
+        ],
+        "dimensions": [
+          1.45,
+          0.35,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Steel",
+        "color": "#B91C1C",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 12,
+          "mainBarCount": 10,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 50,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "FND-BFL-001",
+        "name": "Compacted Plinth Earth Fill",
+        "discipline": "Foundation",
+        "category": "backfill",
+        "floorLevel": -1,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0,
+          -0.914
+        ],
+        "dimensions": [
+          9.754,
+          0.33,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "Compacted Gravel & Earth",
+        "color": "#A1887F"
+      },
+      {
+        "bimId": "STR-BM-001",
+        "name": "Plinth Beam PBX-1",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.05,
+          -7.68
+        ],
+        "dimensions": [
+          9.754,
+          0.35,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-002",
+        "name": "Plinth Beam PBX-2",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.05,
+          -3.169
+        ],
+        "dimensions": [
+          9.754,
+          0.35,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-003",
+        "name": "Plinth Beam PBX-3",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.05,
+          1.342
+        ],
+        "dimensions": [
+          9.754,
+          0.35,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-004",
+        "name": "Plinth Beam PBX-4",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.05,
+          5.853
+        ],
+        "dimensions": [
+          9.754,
+          0.35,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-005",
+        "name": "Plinth Beam PBZ-1",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.05,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.35,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-006",
+        "name": "Plinth Beam PBZ-2",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.05,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.35,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-007",
+        "name": "Plinth Beam PBZ-3",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.05,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.35,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-SLB-001",
+        "name": "Ground Plinth Floor Slab",
+        "discipline": "Structural",
+        "category": "slab",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.30000000000000004,
+          -0.914
+        ],
+        "dimensions": [
+          9.953999999999999,
+          0.15,
+          13.732999999999999
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#CBD5E1",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 10,
+          "mainBarCount": 1,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 20,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-001",
+        "name": "RCC Column C0-11",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          -7.68
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-001",
+        "name": "Column Rebar Cage C0-11",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          -7.68
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-002",
+        "name": "RCC Column C0-12",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          -3.169
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-002",
+        "name": "Column Rebar Cage C0-12",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          -3.169
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-003",
+        "name": "RCC Column C0-13",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          1.342
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-003",
+        "name": "Column Rebar Cage C0-13",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          1.342
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-004",
+        "name": "RCC Column C0-14",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          5.853
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-004",
+        "name": "Column Rebar Cage C0-14",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          0.45,
+          5.853
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-005",
+        "name": "RCC Column C0-21",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          -7.68
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-005",
+        "name": "Column Rebar Cage C0-21",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          -7.68
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-006",
+        "name": "RCC Column C0-22",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          -3.169
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-006",
+        "name": "Column Rebar Cage C0-22",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          -3.169
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-007",
+        "name": "RCC Column C0-23",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          1.342
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-007",
+        "name": "Column Rebar Cage C0-23",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          1.342
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-008",
+        "name": "RCC Column C0-24",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          5.853
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-008",
+        "name": "Column Rebar Cage C0-24",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          0.45,
+          5.853
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-009",
+        "name": "RCC Column C0-31",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          -7.68
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-009",
+        "name": "Column Rebar Cage C0-31",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          -7.68
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-010",
+        "name": "RCC Column C0-32",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          -3.169
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-010",
+        "name": "Column Rebar Cage C0-32",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          -3.169
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-011",
+        "name": "RCC Column C0-33",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          1.342
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-011",
+        "name": "Column Rebar Cage C0-33",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          1.342
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-012",
+        "name": "RCC Column C0-34",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          5.853
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-012",
+        "name": "Column Rebar Cage C0-34",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          0.45,
+          5.853
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-008",
+        "name": "Floor 0 Beam BX-1",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1300000000000003,
+          -7.68
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-001",
+        "name": "Beam Steel Cage BX-0-1",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1700000000000004,
+          -7.68
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-009",
+        "name": "Floor 0 Beam BX-2",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1300000000000003,
+          -3.169
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-002",
+        "name": "Beam Steel Cage BX-0-2",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1700000000000004,
+          -3.169
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-010",
+        "name": "Floor 0 Beam BX-3",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1300000000000003,
+          1.342
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-003",
+        "name": "Beam Steel Cage BX-0-3",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1700000000000004,
+          1.342
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-011",
+        "name": "Floor 0 Beam BX-4",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1300000000000003,
+          5.853
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-004",
+        "name": "Beam Steel Cage BX-0-4",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1700000000000004,
+          5.853
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-012",
+        "name": "Floor 0 Beam BZ-1",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          -4.877,
+          3.1300000000000003,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.32,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-013",
+        "name": "Floor 0 Beam BZ-2",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          0,
+          3.1300000000000003,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.32,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-014",
+        "name": "Floor 0 Beam BZ-3",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          4.877,
+          3.1300000000000003,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.32,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "ARC-WAL-001",
+        "name": "Rear Exterior Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          0,
+          0.45,
+          -7.680499999999999
+        ],
+        "dimensions": [
+          9.754,
+          2.95,
+          0.2
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-002",
+        "name": "Left Exterior Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          0.45,
+          -0.914
+        ],
+        "dimensions": [
+          0.2,
+          2.95,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-003",
+        "name": "Right Exterior Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          4.877,
+          0.45,
+          -0.914
+        ],
+        "dimensions": [
+          0.2,
+          2.95,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-004",
+        "name": "Front Living Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          2.4385,
+          0.45,
+          5.8525
+        ],
+        "dimensions": [
+          4.877,
+          2.95,
+          0.2
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#B45339"
+      },
+      {
+        "bimId": "ARC-WAL-005",
+        "name": "Porch Entry Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -2.4385,
+          0.45,
+          2.0632599999999996
+        ],
+        "dimensions": [
+          4.877,
+          2.95,
+          0.2
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-006",
+        "name": "Porch Side Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          0,
+          0.45,
+          3.95788
+        ],
+        "dimensions": [
+          0.2,
+          2.95,
+          3.7892400000000004
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-007",
+        "name": "Central Spine Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          0,
+          0.45,
+          -2.8086199999999995
+        ],
+        "dimensions": [
+          0.115,
+          2.95,
+          9.74376
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "ARC-WAL-008",
+        "name": "Rear Cross Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -2.4385,
+          0.45,
+          -1.9966400000000002
+        ],
+        "dimensions": [
+          4.877,
+          2.95,
+          0.115
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "ARC-WAL-009",
+        "name": "East Cross Wall F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          2.4385,
+          0.45,
+          2.0632600000000005
+        ],
+        "dimensions": [
+          4.877,
+          2.95,
+          0.115
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "ARC-WAL-010",
+        "name": "Bathroom Partition F0",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -2.53604,
+          0.45,
+          -6.580499999999999
+        ],
+        "dimensions": [
+          0.115,
+          2.95,
+          2.2
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#E2E8F0"
+      },
+      {
+        "bimId": "ARC-DOR-001",
+        "name": "Main Teakwood Door D1",
+        "discipline": "Architectural",
+        "category": "door",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          2.34096,
+          0.45,
+          5.8525
+        ],
+        "dimensions": [
+          1.2,
+          2.15,
+          0.25
+        ],
+        "rotationY": 0,
+        "material": "Burma Teak Wood",
+        "color": "#7C2D12"
+      },
+      {
+        "bimId": "ARC-DOR-002",
+        "name": "Internal Flush Door D-0A",
+        "discipline": "Architectural",
+        "category": "door",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          0,
+          0.45,
+          -4.29725
+        ],
+        "dimensions": [
+          0.22,
+          2.1,
+          0.95
+        ],
+        "rotationY": 0,
+        "material": "Teak Veneer Flush Door",
+        "color": "#92400E"
+      },
+      {
+        "bimId": "ARC-DOR-003",
+        "name": "Bathroom WPC Door D-0B",
+        "discipline": "Architectural",
+        "category": "door",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -2.53604,
+          0.45,
+          -6.4704999999999995
+        ],
+        "dimensions": [
+          0.22,
+          2,
+          0.78
+        ],
+        "rotationY": 0,
+        "material": "Waterproof WPC Door",
+        "color": "#64748B"
+      },
+      {
+        "bimId": "ARC-WIN-001",
+        "name": "Front Living Window W0-1",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          3.60898,
+          1.35,
+          5.8525
+        ],
+        "dimensions": [
+          1.6,
+          1.35,
+          0.26
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-001",
+        "name": "Lintel above Front Living Window W0-1",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          3.60898,
+          2.7,
+          5.8525
+        ],
+        "dimensions": [
+          1.9000000000000001,
+          0.15,
+          0.24
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-002",
+        "name": "Left Bedroom Window W0-2",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          1.35,
+          -3.6205999999999996
+        ],
+        "dimensions": [
+          0.26,
+          1.35,
+          1.5
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-002",
+        "name": "Lintel above Left Bedroom Window W0-2",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          2.7,
+          -3.6205999999999996
+        ],
+        "dimensions": [
+          0.24,
+          0.15,
+          1.8
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-003",
+        "name": "Right Dining Window W0-3",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          4.877,
+          1.35,
+          -1.5906499999999992
+        ],
+        "dimensions": [
+          0.26,
+          1.35,
+          1.6
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-003",
+        "name": "Lintel above Right Dining Window W0-3",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          4.877,
+          2.7,
+          -1.5906499999999992
+        ],
+        "dimensions": [
+          0.24,
+          0.15,
+          1.9000000000000001
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-004",
+        "name": "Rear Bedroom Window W0-4",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          2.4385,
+          1.35,
+          -7.680499999999999
+        ],
+        "dimensions": [
+          1.5,
+          1.35,
+          0.26
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-004",
+        "name": "Lintel above Rear Bedroom Window W0-4",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          2.4385,
+          2.7,
+          -7.680499999999999
+        ],
+        "dimensions": [
+          1.8,
+          0.15,
+          0.24
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-005",
+        "name": "Bathroom Ventilator V0-1",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          2,
+          -6.580499999999999
+        ],
+        "dimensions": [
+          0.26,
+          0.6,
+          0.75
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-005",
+        "name": "Lintel above Bathroom Ventilator V0-1",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 0,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          2.6,
+          -6.580499999999999
+        ],
+        "dimensions": [
+          0.24,
+          0.15,
+          1.05
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "STR-STR-001",
+        "name": "RCC Dog-Legged Staircase F0",
+        "discipline": "Structural",
+        "category": "stair",
+        "floorLevel": 0,
+        "constructionStage": 3,
+        "position": [
+          3.5269999999999997,
+          0.45,
+          -5.8805
+        ],
+        "dimensions": [
+          2.2,
+          3.1,
+          2.8
+        ],
+        "rotationY": 0,
+        "material": "RCC M25 + Granite Treads",
+        "color": "#9CA3AF",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "INT-FRN-001",
+        "name": "L-Shape Living Sofa",
+        "discipline": "Interior",
+        "category": "sofa",
+        "floorLevel": 0,
+        "constructionStage": 7,
+        "position": [
+          2.73112,
+          0.45,
+          4.202500000000001
+        ],
+        "dimensions": [
+          2.3,
+          0.85,
+          1.45
+        ],
+        "rotationY": 0,
+        "material": "Teak Frame + Linen Fabric",
+        "color": "#D97706",
+        "roomLabel": "Living Room"
+      },
+      {
+        "bimId": "INT-FRN-002",
+        "name": "6-Seater Teak Dining Set",
+        "discipline": "Interior",
+        "category": "dining",
+        "floorLevel": 0,
+        "constructionStage": 7,
+        "position": [
+          2.14588,
+          0.45,
+          -1.18466
+        ],
+        "dimensions": [
+          1.85,
+          0.78,
+          1.05
+        ],
+        "rotationY": 0,
+        "material": "Solid Teak + Marble Top",
+        "color": "#78350F",
+        "roomLabel": "Dining Hall"
+      },
+      {
+        "bimId": "INT-KIT-001",
+        "name": "L-Shaped Modular Kitchen",
+        "discipline": "Interior",
+        "category": "kitchen",
+        "floorLevel": 0,
+        "constructionStage": 7,
+        "position": [
+          -3.377,
+          0.45,
+          -0.5466400000000002
+        ],
+        "dimensions": [
+          2.7,
+          2.15,
+          0.68
+        ],
+        "rotationY": 0,
+        "material": "Marine Plywood + Black Granite",
+        "color": "#1E293B",
+        "roomLabel": "Modular Kitchen"
+      },
+      {
+        "bimId": "INT-BED-001",
+        "name": "Master King Bed",
+        "discipline": "Interior",
+        "category": "bed",
+        "floorLevel": 0,
+        "constructionStage": 7,
+        "position": [
+          -1.36556,
+          0.45,
+          -6.1305
+        ],
+        "dimensions": [
+          1.95,
+          0.95,
+          2.1
+        ],
+        "rotationY": 0,
+        "material": "Sheesham Wood + Mattress",
+        "color": "#7C2D12",
+        "roomLabel": "Master Bedroom"
+      },
+      {
+        "bimId": "INT-WRD-001",
+        "name": "Floor-to-Ceiling Wardrobe F0",
+        "discipline": "Interior",
+        "category": "wardrobe",
+        "floorLevel": 0,
+        "constructionStage": 7,
+        "position": [
+          -0.45,
+          0.45,
+          -2.49664
+        ],
+        "dimensions": [
+          0.65,
+          2.35,
+          1.85
+        ],
+        "rotationY": 0,
+        "material": "HDHMR Laminate",
+        "color": "#CBD5E1",
+        "roomLabel": "Master Bedroom"
+      },
+      {
+        "bimId": "INT-POP-001",
+        "name": "Gypsum Cove Ceiling F0",
+        "discipline": "Interior",
+        "category": "ceiling_pop",
+        "floorLevel": 0,
+        "constructionStage": 7,
+        "position": [
+          2.4385,
+          3.2600000000000002,
+          3.6525
+        ],
+        "dimensions": [
+          3.2,
+          0.08,
+          3
+        ],
+        "rotationY": 0,
+        "material": "Gypsum Board + LED Cove",
+        "color": "#F8FAFC"
+      },
+      {
+        "bimId": "MEP-WC-001",
+        "name": "Western WC EWC-1",
+        "discipline": "Plumbing",
+        "category": "toilet",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -4.327,
+          0.45,
+          -7.030499999999999
+        ],
+        "dimensions": [
+          0.42,
+          0.78,
+          0.68
+        ],
+        "rotationY": 0,
+        "material": "Vitreous China Ceramic",
+        "color": "#FFFFFF",
+        "roomLabel": "Bathroom 1"
+      },
+      {
+        "bimId": "MEP-SNK-001",
+        "name": "Washbasin WB-1",
+        "discipline": "Plumbing",
+        "category": "sink",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -3.5269999999999997,
+          1.23,
+          -7.3004999999999995
+        ],
+        "dimensions": [
+          0.55,
+          0.22,
+          0.45
+        ],
+        "rotationY": 0,
+        "material": "Ceramic + CP Brass Mixer",
+        "color": "#F8FAFC",
+        "roomLabel": "Bathroom 1"
+      },
+      {
+        "bimId": "MEP-PLM-001",
+        "name": "CPVC Supply Branch F0",
+        "discipline": "Plumbing",
+        "category": "pipe_supply",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -4.377,
+          1.65,
+          -7.3805
+        ],
+        "dimensions": [
+          1.4,
+          0.032,
+          0.032
+        ],
+        "rotationY": 0,
+        "material": "Ashirvad CPVC SDR-11",
+        "color": "#0284C7",
+        "diameterMm": 25,
+        "routePoints": [
+          [
+            -5.197,
+            2.7,
+            -7.230499999999999
+          ],
+          [
+            -4.327,
+            2.7,
+            -7.230499999999999
+          ],
+          [
+            -4.327,
+            1.35,
+            -7.230499999999999
+          ],
+          [
+            -3.5269999999999997,
+            1.35,
+            -7.230499999999999
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-DRN-001",
+        "name": "PVC Soil/Waste Branch F0",
+        "discipline": "Plumbing",
+        "category": "pipe_drain",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -4.527,
+          0.6,
+          -7.1305
+        ],
+        "dimensions": [
+          1.2,
+          0.11,
+          0.11
+        ],
+        "rotationY": 0,
+        "material": "UPVC SWR 110mm Pipe",
+        "color": "#EA580C",
+        "diameterMm": 110,
+        "routePoints": [
+          [
+            -3.5269999999999997,
+            0.8,
+            -7.1305
+          ],
+          [
+            -4.327,
+            0.67,
+            -7.030499999999999
+          ],
+          [
+            -5.197,
+            0.67,
+            -7.030499999999999
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-ELC-001",
+        "name": "Main 3-Phase DB Panel",
+        "discipline": "Electrical",
+        "category": "db_panel",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          0.45,
+          1.9,
+          2.0632600000000005
+        ],
+        "dimensions": [
+          0.45,
+          0.55,
+          0.14
+        ],
+        "rotationY": 0,
+        "material": "CRCA Powder Coated + MCB/RCCB",
+        "color": "#334155"
+      },
+      {
+        "bimId": "MEP-CND-001",
+        "name": "Lighting Conduit Loop F0",
+        "discipline": "Electrical",
+        "category": "conduit",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          0,
+          3.0600000000000005,
+          -0.914
+        ],
+        "dimensions": [
+          6.3401,
+          0.025,
+          7.44315
+        ],
+        "rotationY": 0,
+        "material": "FRLS PVC 25mm Conduit + 2.5 sqmm Cu",
+        "color": "#EAB308",
+        "diameterMm": 25,
+        "routePoints": [
+          [
+            0.45,
+            2.15,
+            2.0632600000000005
+          ],
+          [
+            0.45,
+            3.0600000000000005,
+            2.0632600000000005
+          ],
+          [
+            2.34096,
+            3.0600000000000005,
+            3.8525
+          ],
+          [
+            -2.34096,
+            3.0600000000000005,
+            3.8525
+          ],
+          [
+            -2.34096,
+            3.0600000000000005,
+            -5.8805
+          ],
+          [
+            2.34096,
+            3.0600000000000005,
+            -5.8805
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-LGT-001",
+        "name": "LED Panel Light L0-1",
+        "discipline": "Electrical",
+        "category": "light_fixture",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          2.34096,
+          3.0200000000000005,
+          3.8525
+        ],
+        "dimensions": [
+          0.35,
+          0.05,
+          0.35
+        ],
+        "rotationY": 0,
+        "material": "18W LED Recessed Panel",
+        "color": "#FEF08A"
+      },
+      {
+        "bimId": "MEP-LGT-002",
+        "name": "LED Panel Light L0-2",
+        "discipline": "Electrical",
+        "category": "light_fixture",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -2.34096,
+          3.0200000000000005,
+          -5.8805
+        ],
+        "dimensions": [
+          0.35,
+          0.05,
+          0.35
+        ],
+        "rotationY": 0,
+        "material": "18W LED Recessed Panel",
+        "color": "#FEF08A"
+      },
+      {
+        "bimId": "MEP-LGT-003",
+        "name": "LED Panel Light L0-3",
+        "discipline": "Electrical",
+        "category": "light_fixture",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          2.34096,
+          3.0200000000000005,
+          -1.5906499999999992
+        ],
+        "dimensions": [
+          0.35,
+          0.05,
+          0.35
+        ],
+        "rotationY": 0,
+        "material": "18W LED Recessed Panel",
+        "color": "#FEF08A"
+      },
+      {
+        "bimId": "MEP-FAN-001",
+        "name": "BLDC Ceiling Fan F0-1",
+        "discipline": "Electrical",
+        "category": "fan",
+        "floorLevel": 0,
+        "constructionStage": 7,
+        "position": [
+          2.34096,
+          2.7400000000000007,
+          3.5525
+        ],
+        "dimensions": [
+          1.2,
+          0.3,
+          1.2
+        ],
+        "rotationY": 0,
+        "material": "BLDC Copper Motor + Aluminum Blades",
+        "color": "#475569"
+      },
+      {
+        "bimId": "MEP-SWT-001",
+        "name": "Modular Switchboard SB-0",
+        "discipline": "Electrical",
+        "category": "switch_socket",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          1.17048,
+          1.65,
+          5.7025
+        ],
+        "dimensions": [
+          0.22,
+          0.14,
+          0.05
+        ],
+        "rotationY": 0,
+        "material": "Polycarbonate 8-Module Plate",
+        "color": "#F8FAFC"
+      },
+      {
+        "bimId": "MEP-AC-001",
+        "name": "Inverter Split AC 1.5T F0-1",
+        "discipline": "HVAC",
+        "category": "ac_unit",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -2.14588,
+          2.7,
+          -7.4605
+        ],
+        "dimensions": [
+          0.95,
+          0.3,
+          0.24
+        ],
+        "rotationY": 0,
+        "material": "1.5 Ton 5-Star Inverter Split AC",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "MEP-DCT-001",
+        "name": "GI Supply Duct Run F0",
+        "discipline": "HVAC",
+        "category": "duct",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          0,
+          2.93,
+          -0.914
+        ],
+        "dimensions": [
+          0.35,
+          0.22,
+          7.44315
+        ],
+        "rotationY": 0,
+        "material": "24G Galvanized Iron Insulated Duct",
+        "color": "#38BDF8",
+        "routePoints": [
+          [
+            4.327,
+            2.93,
+            -6.180499999999999
+          ],
+          [
+            0.9,
+            2.93,
+            -6.180499999999999
+          ],
+          [
+            0.9,
+            2.93,
+            4.0024999999999995
+          ],
+          [
+            -0.85,
+            2.93,
+            4.0024999999999995
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-DIF-001",
+        "name": "Supply Air Diffuser D0-1",
+        "discipline": "HVAC",
+        "category": "diffuser",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          0.9,
+          2.79,
+          4.0024999999999995
+        ],
+        "dimensions": [
+          0.45,
+          0.06,
+          0.45
+        ],
+        "rotationY": 0,
+        "material": "Powder Coated Aluminum 4-Way Diffuser",
+        "color": "#E2E8F0"
+      },
+      {
+        "bimId": "STR-SLB-002",
+        "name": "Floor 1 RCC Slab",
+        "discipline": "Structural",
+        "category": "slab",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.4000000000000004,
+          -0.914
+        ],
+        "dimensions": [
+          9.953999999999999,
+          0.15,
+          13.732999999999999
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#CBD5E1",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 10,
+          "mainBarCount": 1,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 20,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-013",
+        "name": "RCC Column C1-11",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          -7.68
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-013",
+        "name": "Column Rebar Cage C1-11",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          -7.68
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-014",
+        "name": "RCC Column C1-12",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          -3.169
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-014",
+        "name": "Column Rebar Cage C1-12",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          -3.169
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-015",
+        "name": "RCC Column C1-13",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          1.342
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-015",
+        "name": "Column Rebar Cage C1-13",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          1.342
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-016",
+        "name": "RCC Column C1-14",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          5.853
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-016",
+        "name": "Column Rebar Cage C1-14",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          5.853
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-017",
+        "name": "RCC Column C1-21",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          -7.68
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-017",
+        "name": "Column Rebar Cage C1-21",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          -7.68
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-018",
+        "name": "RCC Column C1-22",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          -3.169
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-018",
+        "name": "Column Rebar Cage C1-22",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          -3.169
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-019",
+        "name": "RCC Column C1-23",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          1.342
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-019",
+        "name": "Column Rebar Cage C1-23",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          1.342
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-020",
+        "name": "RCC Column C1-24",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          5.853
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-020",
+        "name": "Column Rebar Cage C1-24",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          3.5500000000000003,
+          5.853
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-021",
+        "name": "RCC Column C1-31",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          -7.68
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-021",
+        "name": "Column Rebar Cage C1-31",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          -7.68
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-022",
+        "name": "RCC Column C1-32",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          -3.169
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-022",
+        "name": "Column Rebar Cage C1-32",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          -3.169
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-023",
+        "name": "RCC Column C1-33",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          1.342
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-023",
+        "name": "Column Rebar Cage C1-33",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          1.342
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-COL-024",
+        "name": "RCC Column C1-34",
+        "discipline": "Structural",
+        "category": "column",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          5.853
+        ],
+        "dimensions": [
+          0.25,
+          2.95,
+          0.36
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#475569",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-COL-024",
+        "name": "Column Rebar Cage C1-34",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          5.853
+        ],
+        "dimensions": [
+          0.19,
+          3.0500000000000003,
+          0.3
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 6,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 40,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-015",
+        "name": "Floor 1 Beam BX-1",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.23,
+          -7.68
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-005",
+        "name": "Beam Steel Cage BX-1-1",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.2700000000000005,
+          -7.68
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-016",
+        "name": "Floor 1 Beam BX-2",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.23,
+          -3.169
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-006",
+        "name": "Beam Steel Cage BX-1-2",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.2700000000000005,
+          -3.169
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-017",
+        "name": "Floor 1 Beam BX-3",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.23,
+          1.342
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-007",
+        "name": "Beam Steel Cage BX-1-3",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.2700000000000005,
+          1.342
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-018",
+        "name": "Floor 1 Beam BX-4",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.23,
+          5.853
+        ],
+        "dimensions": [
+          9.754,
+          0.32,
+          0.23
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "RBR-BM-008",
+        "name": "Beam Steel Cage BX-1-4",
+        "discipline": "Reinforcement",
+        "category": "rebar_cage",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.2700000000000005,
+          5.853
+        ],
+        "dimensions": [
+          9.654,
+          0.24,
+          0.16
+        ],
+        "rotationY": 0,
+        "material": "Fe500 TMT Bars",
+        "color": "#DC2626",
+        "steelGrade": "Fe500",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-019",
+        "name": "Floor 1 Beam BZ-1",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -4.877,
+          6.23,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.32,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-020",
+        "name": "Floor 1 Beam BZ-2",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          0,
+          6.23,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.32,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "STR-BM-021",
+        "name": "Floor 1 Beam BZ-3",
+        "discipline": "Structural",
+        "category": "beam",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          4.877,
+          6.23,
+          -0.914
+        ],
+        "dimensions": [
+          0.23,
+          0.32,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "RCC M25",
+        "color": "#64748B",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 16,
+          "mainBarCount": 4,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 25,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "ARC-WAL-011",
+        "name": "Rear Exterior Wall F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          0,
+          3.5500000000000003,
+          -7.680499999999999
+        ],
+        "dimensions": [
+          9.754,
+          2.95,
+          0.2
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-012",
+        "name": "Left Exterior Wall F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          3.5500000000000003,
+          -0.914
+        ],
+        "dimensions": [
+          0.2,
+          2.95,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-013",
+        "name": "Right Exterior Wall F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          4.877,
+          3.5500000000000003,
+          -0.914
+        ],
+        "dimensions": [
+          0.2,
+          2.95,
+          13.533
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-WAL-014",
+        "name": "Front Facade Wall F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          0,
+          3.5500000000000003,
+          5.8525
+        ],
+        "dimensions": [
+          9.754,
+          2.95,
+          0.2
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#B45339"
+      },
+      {
+        "bimId": "ARC-WAL-015",
+        "name": "Central Spine Wall F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          0,
+          3.5500000000000003,
+          -2.8086199999999995
+        ],
+        "dimensions": [
+          0.115,
+          2.95,
+          9.74376
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "ARC-WAL-016",
+        "name": "Rear Cross Wall F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -2.4385,
+          3.5500000000000003,
+          -1.9966400000000002
+        ],
+        "dimensions": [
+          4.877,
+          2.95,
+          0.115
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "ARC-WAL-017",
+        "name": "East Cross Wall F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          2.4385,
+          3.5500000000000003,
+          2.0632600000000005
+        ],
+        "dimensions": [
+          4.877,
+          2.95,
+          0.115
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "ARC-WAL-018",
+        "name": "Bathroom Partition F1",
+        "discipline": "Architectural",
+        "category": "wall",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -2.53604,
+          3.5500000000000003,
+          -6.580499999999999
+        ],
+        "dimensions": [
+          0.115,
+          2.95,
+          2.2
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#E2E8F0"
+      },
+      {
+        "bimId": "ARC-DOR-004",
+        "name": "Balcony French Door D2",
+        "discipline": "Architectural",
+        "category": "door",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          2.34096,
+          3.5500000000000003,
+          5.8525
+        ],
+        "dimensions": [
+          1.2,
+          2.15,
+          0.25
+        ],
+        "rotationY": 0,
+        "material": "Burma Teak Wood",
+        "color": "#7C2D12"
+      },
+      {
+        "bimId": "ARC-DOR-005",
+        "name": "Internal Flush Door D-1A",
+        "discipline": "Architectural",
+        "category": "door",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          0,
+          3.5500000000000003,
+          -4.29725
+        ],
+        "dimensions": [
+          0.22,
+          2.1,
+          0.95
+        ],
+        "rotationY": 0,
+        "material": "Teak Veneer Flush Door",
+        "color": "#92400E"
+      },
+      {
+        "bimId": "ARC-DOR-006",
+        "name": "Bathroom WPC Door D-1B",
+        "discipline": "Architectural",
+        "category": "door",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -2.53604,
+          3.5500000000000003,
+          -6.4704999999999995
+        ],
+        "dimensions": [
+          0.22,
+          2,
+          0.78
+        ],
+        "rotationY": 0,
+        "material": "Waterproof WPC Door",
+        "color": "#64748B"
+      },
+      {
+        "bimId": "ARC-WIN-006",
+        "name": "Front Living Window W1-1",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          3.60898,
+          4.45,
+          5.8525
+        ],
+        "dimensions": [
+          1.6,
+          1.35,
+          0.26
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-006",
+        "name": "Lintel above Front Living Window W1-1",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          3.60898,
+          5.800000000000001,
+          5.8525
+        ],
+        "dimensions": [
+          1.9000000000000001,
+          0.15,
+          0.24
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-007",
+        "name": "Left Bedroom Window W1-2",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          4.45,
+          -3.6205999999999996
+        ],
+        "dimensions": [
+          0.26,
+          1.35,
+          1.5
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-007",
+        "name": "Lintel above Left Bedroom Window W1-2",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          5.800000000000001,
+          -3.6205999999999996
+        ],
+        "dimensions": [
+          0.24,
+          0.15,
+          1.8
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-008",
+        "name": "Right Dining Window W1-3",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          4.877,
+          4.45,
+          -1.5906499999999992
+        ],
+        "dimensions": [
+          0.26,
+          1.35,
+          1.6
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-008",
+        "name": "Lintel above Right Dining Window W1-3",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          4.877,
+          5.800000000000001,
+          -1.5906499999999992
+        ],
+        "dimensions": [
+          0.24,
+          0.15,
+          1.9000000000000001
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-009",
+        "name": "Rear Bedroom Window W1-4",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          2.4385,
+          4.45,
+          -7.680499999999999
+        ],
+        "dimensions": [
+          1.5,
+          1.35,
+          0.26
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-009",
+        "name": "Lintel above Rear Bedroom Window W1-4",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          2.4385,
+          5.800000000000001,
+          -7.680499999999999
+        ],
+        "dimensions": [
+          1.8,
+          0.15,
+          0.24
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-WIN-010",
+        "name": "Bathroom Ventilator V1-1",
+        "discipline": "Architectural",
+        "category": "window",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          5.1000000000000005,
+          -6.580499999999999
+        ],
+        "dimensions": [
+          0.26,
+          0.6,
+          0.75
+        ],
+        "rotationY": 0,
+        "material": "UPVC Frame + Tinted Glass",
+        "color": "#38BDF8"
+      },
+      {
+        "bimId": "STR-LNT-010",
+        "name": "Lintel above Bathroom Ventilator V1-1",
+        "discipline": "Structural",
+        "category": "lintel",
+        "floorLevel": 1,
+        "constructionStage": 5,
+        "position": [
+          -4.877,
+          5.7,
+          -6.580499999999999
+        ],
+        "dimensions": [
+          0.24,
+          0.15,
+          1.05
+        ],
+        "rotationY": 0,
+        "material": "RCC M20",
+        "color": "#94A3B8",
+        "concreteGrade": "M20"
+      },
+      {
+        "bimId": "ARC-BAL-001",
+        "name": "Front Cantilever Balcony F1",
+        "discipline": "Architectural",
+        "category": "balcony",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          -2.14588,
+          3.4000000000000004,
+          6.6025
+        ],
+        "dimensions": [
+          5.07208,
+          0.15,
+          1.5
+        ],
+        "rotationY": 0,
+        "material": "RCC M25 + Toughened Glass Railing",
+        "color": "#94A3B8",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "STR-STR-002",
+        "name": "RCC Dog-Legged Staircase F1",
+        "discipline": "Structural",
+        "category": "stair",
+        "floorLevel": 1,
+        "constructionStage": 4,
+        "position": [
+          3.5269999999999997,
+          3.5500000000000003,
+          -5.8805
+        ],
+        "dimensions": [
+          2.2,
+          3.1,
+          2.8
+        ],
+        "rotationY": 0,
+        "material": "RCC M25 + Granite Treads",
+        "color": "#9CA3AF",
+        "concreteGrade": "M25"
+      },
+      {
+        "bimId": "INT-BED-002",
+        "name": "Queen Bed F1",
+        "discipline": "Interior",
+        "category": "bed",
+        "floorLevel": 1,
+        "constructionStage": 7,
+        "position": [
+          -1.36556,
+          3.5500000000000003,
+          -6.1305
+        ],
+        "dimensions": [
+          1.95,
+          0.95,
+          2.1
+        ],
+        "rotationY": 0,
+        "material": "Sheesham Wood + Mattress",
+        "color": "#7C2D12",
+        "roomLabel": "Bedroom 2"
+      },
+      {
+        "bimId": "INT-WRD-002",
+        "name": "Floor-to-Ceiling Wardrobe F1",
+        "discipline": "Interior",
+        "category": "wardrobe",
+        "floorLevel": 1,
+        "constructionStage": 7,
+        "position": [
+          -0.45,
+          3.5500000000000003,
+          -2.49664
+        ],
+        "dimensions": [
+          0.65,
+          2.35,
+          1.85
+        ],
+        "rotationY": 0,
+        "material": "HDHMR Laminate",
+        "color": "#CBD5E1",
+        "roomLabel": "Bedroom 2"
+      },
+      {
+        "bimId": "INT-BED-003",
+        "name": "Guest Bedroom Queen Bed F1",
+        "discipline": "Interior",
+        "category": "bed",
+        "floorLevel": 1,
+        "constructionStage": 7,
+        "position": [
+          -3.4269999999999996,
+          3.5500000000000003,
+          3.8525
+        ],
+        "dimensions": [
+          1.85,
+          0.9,
+          2
+        ],
+        "rotationY": 1.5707963267948966,
+        "material": "Teak Wood + Mattress",
+        "color": "#9A3412",
+        "roomLabel": "Bedroom 3"
+      },
+      {
+        "bimId": "INT-FRN-003",
+        "name": "Lounge 3-Seater Sofa F1",
+        "discipline": "Interior",
+        "category": "sofa",
+        "floorLevel": 1,
+        "constructionStage": 7,
+        "position": [
+          2.4385,
+          3.5500000000000003,
+          4.3525
+        ],
+        "dimensions": [
+          2,
+          0.85,
+          0.95
+        ],
+        "rotationY": 0,
+        "material": "Fabric Upholstery",
+        "color": "#0F766E",
+        "roomLabel": "Family Lounge F1"
+      },
+      {
+        "bimId": "INT-POP-002",
+        "name": "Gypsum Cove Ceiling F1",
+        "discipline": "Interior",
+        "category": "ceiling_pop",
+        "floorLevel": 1,
+        "constructionStage": 7,
+        "position": [
+          2.4385,
+          6.36,
+          3.6525
+        ],
+        "dimensions": [
+          3.2,
+          0.08,
+          3
+        ],
+        "rotationY": 0,
+        "material": "Gypsum Board + LED Cove",
+        "color": "#F8FAFC"
+      },
+      {
+        "bimId": "MEP-WC-002",
+        "name": "Western WC EWC-2",
+        "discipline": "Plumbing",
+        "category": "toilet",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          -4.327,
+          3.5500000000000003,
+          -7.030499999999999
+        ],
+        "dimensions": [
+          0.42,
+          0.78,
+          0.68
+        ],
+        "rotationY": 0,
+        "material": "Vitreous China Ceramic",
+        "color": "#FFFFFF",
+        "roomLabel": "Bathroom 2"
+      },
+      {
+        "bimId": "MEP-SNK-002",
+        "name": "Washbasin WB-2",
+        "discipline": "Plumbing",
+        "category": "sink",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          -3.5269999999999997,
+          4.33,
+          -7.3004999999999995
+        ],
+        "dimensions": [
+          0.55,
+          0.22,
+          0.45
+        ],
+        "rotationY": 0,
+        "material": "Ceramic + CP Brass Mixer",
+        "color": "#F8FAFC",
+        "roomLabel": "Bathroom 2"
+      },
+      {
+        "bimId": "MEP-PLM-002",
+        "name": "CPVC Supply Branch F1",
+        "discipline": "Plumbing",
+        "category": "pipe_supply",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          -4.377,
+          4.75,
+          -7.3805
+        ],
+        "dimensions": [
+          1.4,
+          0.032,
+          0.032
+        ],
+        "rotationY": 0,
+        "material": "Ashirvad CPVC SDR-11",
+        "color": "#0284C7",
+        "diameterMm": 25,
+        "routePoints": [
+          [
+            -5.197,
+            5.800000000000001,
+            -7.230499999999999
+          ],
+          [
+            -4.327,
+            5.800000000000001,
+            -7.230499999999999
+          ],
+          [
+            -4.327,
+            4.45,
+            -7.230499999999999
+          ],
+          [
+            -3.5269999999999997,
+            4.45,
+            -7.230499999999999
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-DRN-002",
+        "name": "PVC Soil/Waste Branch F1",
+        "discipline": "Plumbing",
+        "category": "pipe_drain",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          -4.527,
+          3.7,
+          -7.1305
+        ],
+        "dimensions": [
+          1.2,
+          0.11,
+          0.11
+        ],
+        "rotationY": 0,
+        "material": "UPVC SWR 110mm Pipe",
+        "color": "#EA580C",
+        "diameterMm": 110,
+        "routePoints": [
+          [
+            -3.5269999999999997,
+            3.9000000000000004,
+            -7.1305
+          ],
+          [
+            -4.327,
+            3.7700000000000005,
+            -7.030499999999999
+          ],
+          [
+            -5.197,
+            3.7700000000000005,
+            -7.030499999999999
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-ELC-002",
+        "name": "Floor 1 Sub-DB Panel",
+        "discipline": "Electrical",
+        "category": "db_panel",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          0.45,
+          5,
+          2.0632600000000005
+        ],
+        "dimensions": [
+          0.45,
+          0.55,
+          0.14
+        ],
+        "rotationY": 0,
+        "material": "CRCA Powder Coated + MCB/RCCB",
+        "color": "#334155"
+      },
+      {
+        "bimId": "MEP-CND-002",
+        "name": "Lighting Conduit Loop F1",
+        "discipline": "Electrical",
+        "category": "conduit",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          0,
+          6.16,
+          -0.914
+        ],
+        "dimensions": [
+          6.3401,
+          0.025,
+          7.44315
+        ],
+        "rotationY": 0,
+        "material": "FRLS PVC 25mm Conduit + 2.5 sqmm Cu",
+        "color": "#EAB308",
+        "diameterMm": 25,
+        "routePoints": [
+          [
+            0.45,
+            5.25,
+            2.0632600000000005
+          ],
+          [
+            0.45,
+            6.16,
+            2.0632600000000005
+          ],
+          [
+            2.34096,
+            6.16,
+            3.8525
+          ],
+          [
+            -2.34096,
+            6.16,
+            3.8525
+          ],
+          [
+            -2.34096,
+            6.16,
+            -5.8805
+          ],
+          [
+            2.34096,
+            6.16,
+            -5.8805
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-LGT-004",
+        "name": "LED Panel Light L1-1",
+        "discipline": "Electrical",
+        "category": "light_fixture",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          2.34096,
+          6.12,
+          3.8525
+        ],
+        "dimensions": [
+          0.35,
+          0.05,
+          0.35
+        ],
+        "rotationY": 0,
+        "material": "18W LED Recessed Panel",
+        "color": "#FEF08A"
+      },
+      {
+        "bimId": "MEP-LGT-005",
+        "name": "LED Panel Light L1-2",
+        "discipline": "Electrical",
+        "category": "light_fixture",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          -2.34096,
+          6.12,
+          -5.8805
+        ],
+        "dimensions": [
+          0.35,
+          0.05,
+          0.35
+        ],
+        "rotationY": 0,
+        "material": "18W LED Recessed Panel",
+        "color": "#FEF08A"
+      },
+      {
+        "bimId": "MEP-LGT-006",
+        "name": "LED Panel Light L1-3",
+        "discipline": "Electrical",
+        "category": "light_fixture",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          2.34096,
+          6.12,
+          -1.5906499999999992
+        ],
+        "dimensions": [
+          0.35,
+          0.05,
+          0.35
+        ],
+        "rotationY": 0,
+        "material": "18W LED Recessed Panel",
+        "color": "#FEF08A"
+      },
+      {
+        "bimId": "MEP-FAN-002",
+        "name": "BLDC Ceiling Fan F1-1",
+        "discipline": "Electrical",
+        "category": "fan",
+        "floorLevel": 1,
+        "constructionStage": 7,
+        "position": [
+          2.34096,
+          5.84,
+          3.5525
+        ],
+        "dimensions": [
+          1.2,
+          0.3,
+          1.2
+        ],
+        "rotationY": 0,
+        "material": "BLDC Copper Motor + Aluminum Blades",
+        "color": "#475569"
+      },
+      {
+        "bimId": "MEP-SWT-002",
+        "name": "Modular Switchboard SB-1",
+        "discipline": "Electrical",
+        "category": "switch_socket",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          1.17048,
+          4.75,
+          5.7025
+        ],
+        "dimensions": [
+          0.22,
+          0.14,
+          0.05
+        ],
+        "rotationY": 0,
+        "material": "Polycarbonate 8-Module Plate",
+        "color": "#F8FAFC"
+      },
+      {
+        "bimId": "MEP-AC-002",
+        "name": "Inverter Split AC 1.5T F1-1",
+        "discipline": "HVAC",
+        "category": "ac_unit",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          -2.14588,
+          5.800000000000001,
+          -7.4605
+        ],
+        "dimensions": [
+          0.95,
+          0.3,
+          0.24
+        ],
+        "rotationY": 0,
+        "material": "1.5 Ton 5-Star Inverter Split AC",
+        "color": "#F1F5F9"
+      },
+      {
+        "bimId": "MEP-DCT-002",
+        "name": "GI Supply Duct Run F1",
+        "discipline": "HVAC",
+        "category": "duct",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          0,
+          6.03,
+          -0.914
+        ],
+        "dimensions": [
+          0.35,
+          0.22,
+          7.44315
+        ],
+        "rotationY": 0,
+        "material": "24G Galvanized Iron Insulated Duct",
+        "color": "#38BDF8",
+        "routePoints": [
+          [
+            4.327,
+            6.03,
+            -6.180499999999999
+          ],
+          [
+            0.9,
+            6.03,
+            -6.180499999999999
+          ],
+          [
+            0.9,
+            6.03,
+            4.0024999999999995
+          ],
+          [
+            -0.85,
+            6.03,
+            4.0024999999999995
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-DIF-002",
+        "name": "Supply Air Diffuser D1-1",
+        "discipline": "HVAC",
+        "category": "diffuser",
+        "floorLevel": 1,
+        "constructionStage": 6,
+        "position": [
+          0.9,
+          5.890000000000001,
+          4.0024999999999995
+        ],
+        "dimensions": [
+          0.45,
+          0.06,
+          0.45
+        ],
+        "rotationY": 0,
+        "material": "Powder Coated Aluminum 4-Way Diffuser",
+        "color": "#E2E8F0"
+      },
+      {
+        "bimId": "STR-SLB-003",
+        "name": "Terrace RCC Roof Slab",
+        "discipline": "Structural",
+        "category": "slab",
+        "floorLevel": 99,
+        "constructionStage": 5,
+        "position": [
+          0,
+          6.5,
+          -0.914
+        ],
+        "dimensions": [
+          10.203999999999999,
+          0.15,
+          13.982999999999999
+        ],
+        "rotationY": 0,
+        "material": "RCC M25 + Weathering Course",
+        "color": "#CBD5E1",
+        "concreteGrade": "M25",
+        "rebarSpec": {
+          "mainBarDiaMm": 10,
+          "mainBarCount": 1,
+          "stirrupDiaMm": 8,
+          "stirrupSpacingMm": 150,
+          "coverMm": 20,
+          "steelGrade": "Fe500"
+        }
+      },
+      {
+        "bimId": "ARC-PAR-001",
+        "name": "Terrace Parapet Front",
+        "discipline": "Architectural",
+        "category": "parapet",
+        "floorLevel": 99,
+        "constructionStage": 5,
+        "position": [
+          0,
+          6.65,
+          5.9525
+        ],
+        "dimensions": [
+          10.004,
+          0.95,
+          0.15
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-PAR-002",
+        "name": "Terrace Parapet Rear",
+        "discipline": "Architectural",
+        "category": "parapet",
+        "floorLevel": 99,
+        "constructionStage": 5,
+        "position": [
+          0,
+          6.65,
+          -7.780499999999999
+        ],
+        "dimensions": [
+          10.004,
+          0.95,
+          0.15
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-PAR-003",
+        "name": "Terrace Parapet Left",
+        "discipline": "Architectural",
+        "category": "parapet",
+        "floorLevel": 99,
+        "constructionStage": 5,
+        "position": [
+          -4.976999999999999,
+          6.65,
+          -0.914
+        ],
+        "dimensions": [
+          0.15,
+          0.95,
+          13.783
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-PAR-004",
+        "name": "Terrace Parapet Right",
+        "discipline": "Architectural",
+        "category": "parapet",
+        "floorLevel": 99,
+        "constructionStage": 5,
+        "position": [
+          4.976999999999999,
+          6.65,
+          -0.914
+        ],
+        "dimensions": [
+          0.15,
+          0.95,
+          13.783
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "ARC-ROF-001",
+        "name": "Staircase Headroom Mumty",
+        "discipline": "Architectural",
+        "category": "roof",
+        "floorLevel": 99,
+        "constructionStage": 5,
+        "position": [
+          3.5269999999999997,
+          6.65,
+          -5.8805
+        ],
+        "dimensions": [
+          2.5,
+          2.45,
+          3
+        ],
+        "rotationY": 0,
+        "material": "Clay Brick",
+        "color": "#F4EDE4"
+      },
+      {
+        "bimId": "EXT-CNP-001",
+        "name": "Terrace Timber/MS Pergola",
+        "discipline": "Exterior",
+        "category": "canopy",
+        "floorLevel": 99,
+        "constructionStage": 8,
+        "position": [
+          -1.56064,
+          6.65,
+          3.6525
+        ],
+        "dimensions": [
+          4.877,
+          2.45,
+          3
+        ],
+        "rotationY": 0,
+        "material": "Powder Coated MS + Teak Louvers",
+        "color": "#451A03"
+      },
+      {
+        "bimId": "MEP-TNK-001",
+        "name": "Overhead Water Tank (1500L)",
+        "discipline": "Plumbing",
+        "category": "tank",
+        "floorLevel": 99,
+        "constructionStage": 6,
+        "position": [
+          -3.5269999999999997,
+          6.65,
+          -6.330499999999999
+        ],
+        "dimensions": [
+          1.3,
+          1.95,
+          1.3
+        ],
+        "rotationY": 0,
+        "material": "Triple-Layer UV Food Grade HDPE + RCC Stand",
+        "color": "#1D4ED8"
+      },
+      {
+        "bimId": "MEP-PMP-001",
+        "name": "1 HP Monoblock Bore/Sump Pump",
+        "discipline": "Plumbing",
+        "category": "pump",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -5.427,
+          0,
+          -6.8805
+        ],
+        "dimensions": [
+          0.45,
+          0.35,
+          0.35
+        ],
+        "rotationY": 0,
+        "material": "Cast Iron + Copper Winding",
+        "color": "#047857"
+      },
+      {
+        "bimId": "MEP-PLM-003",
+        "name": "Main CPVC Supply Riser",
+        "discipline": "Plumbing",
+        "category": "pipe_supply",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -5.197,
+          0,
+          -7.230499999999999
+        ],
+        "dimensions": [
+          0.04,
+          7.25,
+          0.04
+        ],
+        "rotationY": 0,
+        "material": "CPVC 32mm Vertical Riser",
+        "color": "#0284C7",
+        "diameterMm": 32,
+        "routePoints": [
+          [
+            -5.427,
+            0.25,
+            -6.8805
+          ],
+          [
+            -5.197,
+            0.25,
+            -7.230499999999999
+          ],
+          [
+            -5.197,
+            7.25,
+            -7.230499999999999
+          ],
+          [
+            -3.5269999999999997,
+            7.300000000000001,
+            -6.330499999999999
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-DRN-003",
+        "name": "Main 110mm Soil Stack",
+        "discipline": "Plumbing",
+        "category": "pipe_drain",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -5.197,
+          0,
+          -7.030499999999999
+        ],
+        "dimensions": [
+          0.11,
+          7.25,
+          0.11
+        ],
+        "rotationY": 0,
+        "material": "UPVC SWR 110mm Stack",
+        "color": "#EA580C",
+        "diameterMm": 110,
+        "routePoints": [
+          [
+            -5.197,
+            -0.3,
+            -7.030499999999999
+          ],
+          [
+            -5.197,
+            7.15,
+            -7.030499999999999
+          ]
+        ]
+      },
+      {
+        "bimId": "MEP-RNW-001",
+        "name": "Rainwater Harvesting Pipe RW-1",
+        "discipline": "Plumbing",
+        "category": "pipe_rain",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          5.177,
+          0,
+          5.4525
+        ],
+        "dimensions": [
+          0.09,
+          6.65,
+          0.09
+        ],
+        "rotationY": 0,
+        "material": "UPVC 90mm Rainwater Pipe",
+        "color": "#0D9488",
+        "diameterMm": 90,
+        "routePoints": [
+          [
+            5.177,
+            6.65,
+            5.4525
+          ],
+          [
+            5.177,
+            0.1,
+            5.4525
+          ],
+          [
+            5.427,
+            0.1,
+            5.4525
+          ]
+        ]
+      },
+      {
+        "bimId": "EXT-LVR-001",
+        "name": "Front Teak/WPC Facade Louvers",
+        "discipline": "Exterior",
+        "category": "facade_louver",
+        "floorLevel": 1,
+        "constructionStage": 8,
+        "position": [
+          2.73112,
+          3.5500000000000003,
+          6.0325
+        ],
+        "dimensions": [
+          1.6,
+          2.9,
+          0.12
+        ],
+        "rotationY": 0,
+        "material": "Exterior WPC Wood Louvers",
+        "color": "#92400E"
+      },
+      {
+        "bimId": "EXT-CMP-001",
+        "name": "Compound Wall Rear",
+        "discipline": "Exterior",
+        "category": "compound_wall",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          0,
+          0,
+          -9.144
+        ],
+        "dimensions": [
+          12.192,
+          1.65,
+          0.2
+        ],
+        "rotationY": 0,
+        "material": "Plastered Brickwork + Coping",
+        "color": "#E2E8F0"
+      },
+      {
+        "bimId": "EXT-CMP-002",
+        "name": "Compound Wall Left",
+        "discipline": "Exterior",
+        "category": "compound_wall",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          -6.096,
+          0,
+          0
+        ],
+        "dimensions": [
+          0.2,
+          1.65,
+          18.288
+        ],
+        "rotationY": 0,
+        "material": "Plastered Brickwork + Coping",
+        "color": "#E2E8F0"
+      },
+      {
+        "bimId": "EXT-CMP-003",
+        "name": "Compound Wall Right",
+        "discipline": "Exterior",
+        "category": "compound_wall",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          6.096,
+          0,
+          0
+        ],
+        "dimensions": [
+          0.2,
+          1.65,
+          18.288
+        ],
+        "rotationY": 0,
+        "material": "Plastered Brickwork + Coping",
+        "color": "#E2E8F0"
+      },
+      {
+        "bimId": "EXT-CMP-004",
+        "name": "Compound Wall Front Pier",
+        "discipline": "Exterior",
+        "category": "compound_wall",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          3.3528000000000002,
+          0,
+          9.144
+        ],
+        "dimensions": [
+          5.486400000000001,
+          1.65,
+          0.22
+        ],
+        "rotationY": 0,
+        "material": "Stone Cladding + Brick Wall",
+        "color": "#CBD5E1"
+      },
+      {
+        "bimId": "EXT-GAT-001",
+        "name": "MS Sliding Main Gate",
+        "discipline": "Exterior",
+        "category": "gate",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          -2.56032,
+          0,
+          9.144
+        ],
+        "dimensions": [
+          3.8,
+          1.65,
+          0.12
+        ],
+        "rotationY": 0,
+        "material": "MS Laser-Cut CNC + Wood Slats",
+        "color": "#1E293B"
+      },
+      {
+        "bimId": "EXT-PRK-001",
+        "name": "Parked SUV in Porch",
+        "discipline": "Exterior",
+        "category": "car_parking",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          -2.4385,
+          0.04,
+          4.7524999999999995
+        ],
+        "dimensions": [
+          1.85,
+          1.55,
+          4.15
+        ],
+        "rotationY": 0,
+        "material": "Vehicle Reference Volume",
+        "color": "#2563EB"
+      },
+      {
+        "bimId": "EXT-TRE-001",
+        "name": "Neem Courtyard Tree",
+        "discipline": "Exterior",
+        "category": "tree",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          5.246,
+          0,
+          7.944
+        ],
+        "dimensions": [
+          2.2,
+          4.5,
+          2.2
+        ],
+        "rotationY": 0,
+        "material": "Landscaping Foliage",
+        "color": "#15803D"
+      },
+      {
+        "bimId": "EXT-TRE-002",
+        "name": "Garden Ashoka Tree",
+        "discipline": "Exterior",
+        "category": "tree",
+        "floorLevel": 0,
+        "constructionStage": 8,
+        "position": [
+          -5.246,
+          0,
+          -7.844
+        ],
+        "dimensions": [
+          1.8,
+          4.2,
+          1.8
+        ],
+        "rotationY": 0,
+        "material": "Landscaping Foliage",
+        "color": "#166534"
+      },
+      {
+        "bimId": "MEP-DCT-TST-AW2",
+        "name": "Conflicting Branch GI Duct",
+        "discipline": "HVAC",
+        "category": "duct",
+        "floorLevel": 0,
+        "constructionStage": 6,
+        "position": [
+          -4.877,
+          1.55,
+          -7.68
+        ],
+        "dimensions": [
+          0.35,
+          0.22,
+          2.2
+        ],
+        "rotationY": 0,
+        "material": "24G GI Duct",
+        "color": "#38BDF8",
+        "routePoints": [
+          [
+            -6.077,
+            1.55,
+            -7.68
+          ],
+          [
+            -3.6769999999999996,
+            1.55,
+            -7.68
+          ]
+        ]
+      }
+    ],
+    "rooms": [
+      {
+        "id": "RM-F0-PRK",
+        "name": "Car Parking Porch",
+        "floorLevel": 0,
+        "x": -2.4385,
+        "z": 3.95788,
+        "width": 4.877,
+        "depth": 3.7892400000000004,
+        "floorFinish": "Interlock Pavers",
+        "fillHex": "#E2E8F0"
+      },
+      {
+        "id": "RM-F0-LIV",
+        "name": "Living Room",
+        "floorLevel": 0,
+        "x": 2.4385,
+        "z": 4.25788,
+        "width": 4.877,
+        "depth": 3.7892399999999995,
+        "floorFinish": "Vitrified Tile 800x800",
+        "fillHex": "#FEF3C7"
+      },
+      {
+        "id": "RM-F0-DIN",
+        "name": "Dining & Stair Hall",
+        "floorLevel": 0,
+        "x": 2.4385,
+        "z": -2.8086199999999995,
+        "width": 4.877,
+        "depth": 9.74376,
+        "floorFinish": "Vitrified Tile",
+        "fillHex": "#E0F2FE"
+      },
+      {
+        "id": "RM-F0-KIT",
+        "name": "Modular Kitchen",
+        "floorLevel": 0,
+        "x": -2.4385,
+        "z": 0.03330999999999973,
+        "width": 4.877,
+        "depth": 4.0599,
+        "floorFinish": "Anti-skid Ceramic",
+        "fillHex": "#DCFCE7"
+      },
+      {
+        "id": "RM-F0-MBR",
+        "name": "Master Bedroom",
+        "floorLevel": 0,
+        "x": -1.7069499999999997,
+        "z": -4.83857,
+        "width": 3.17005,
+        "depth": 5.683859999999999,
+        "floorFinish": "Wooden Laminate",
+        "fillHex": "#FCE7F3"
+      },
+      {
+        "id": "RM-F0-BTH",
+        "name": "Attached Bathroom 1",
+        "floorLevel": 0,
+        "x": -3.70652,
+        "z": -6.580499999999999,
+        "width": 2.34096,
+        "depth": 2.2,
+        "floorFinish": "Anti-skid Matte Tile",
+        "fillHex": "#CCFBF1"
+      },
+      {
+        "id": "RM-F1-LNG",
+        "name": "Family Lounge F1",
+        "floorLevel": 1,
+        "x": 2.4385,
+        "z": 3.9578800000000003,
+        "width": 4.877,
+        "depth": 3.7892399999999995,
+        "floorFinish": "Vitrified Tile",
+        "fillHex": "#FEF3C7"
+      },
+      {
+        "id": "RM-F1-BR2",
+        "name": "Bedroom 2",
+        "floorLevel": 1,
+        "x": -1.7069499999999997,
+        "z": -4.83857,
+        "width": 3.17005,
+        "depth": 5.683859999999999,
+        "floorFinish": "Vitrified Tile",
+        "fillHex": "#EDE9FE"
+      },
+      {
+        "id": "RM-F1-BR3",
+        "name": "Bedroom 3",
+        "floorLevel": 1,
+        "x": -2.4385,
+        "z": 1.92793,
+        "width": 4.877,
+        "depth": 7.84914,
+        "floorFinish": "Vitrified Tile",
+        "fillHex": "#FCE7F3"
+      },
+      {
+        "id": "RM-F1-BTH",
+        "name": "Bathroom 2",
+        "floorLevel": 1,
+        "x": -3.70652,
+        "z": -6.580499999999999,
+        "width": 2.34096,
+        "depth": 2.2,
+        "floorFinish": "Anti-skid Tile",
+        "fillHex": "#CCFBF1"
+      }
+    ],
+    "history": [
+      {
+        "version": 1,
+        "savedAt": "2026-12-01T15:53:55.945Z",
+        "note": "Parametric BIM Model Generated",
+        "spec": {
+          "projectName": "Kaveri Residence — Tamil Nadu G+1 Villa",
+          "location": "Chennai, Tamil Nadu",
+          "buildingType": "Residential House",
+          "plotWidthM": 12.192,
+          "plotLengthM": 18.288,
+          "floorsCount": 2,
+          "floorHeightM": 3.1,
+          "budgetInr": 6800000,
+          "concreteGrade": "M25",
+          "steelGrade": "Fe500",
+          "wallMaterial": "Clay Brick",
+          "foundationType": "Isolated Footing",
+          "roofStyle": "Pergola Hybrid",
+          "bedrooms": 3,
+          "bathrooms": 2,
+          "includeParking": true,
+          "includeBalcony": true,
+          "includeTerrace": true,
+          "includeInteriors": true,
+          "includePlumbing": true,
+          "includeElectrical": true,
+          "includeHvac": true,
+          "includeExterior": true
+        },
+        "elementCount": 247
+      },
+      {
+        "version": 2,
+        "savedAt": "2026-12-01T15:54:11.382Z",
+        "note": "Manual save (248 objects)",
+        "spec": {
+          "projectName": "Kaveri Residence — Tamil Nadu G+1 Villa",
+          "location": "Chennai, Tamil Nadu",
+          "buildingType": "Residential House",
+          "plotWidthM": 12.192,
+          "plotLengthM": 18.288,
+          "floorsCount": 2,
+          "floorHeightM": 3.1,
+          "budgetInr": 6800000,
+          "concreteGrade": "M25",
+          "steelGrade": "Fe500",
+          "wallMaterial": "Clay Brick",
+          "foundationType": "Isolated Footing",
+          "roofStyle": "Pergola Hybrid",
+          "bedrooms": 3,
+          "bathrooms": 2,
+          "includeParking": true,
+          "includeBalcony": true,
+          "includeTerrace": true,
+          "includeInteriors": true,
+          "includePlumbing": true,
+          "includeElectrical": true,
+          "includeHvac": true,
+          "includeExterior": true
+        },
+        "elementCount": 248
+      }
+    ]
+  }
+]

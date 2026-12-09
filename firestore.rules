@@ -1,0 +1,112 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 320
+        && data.displayName is string && data.displayName.size() <= 160
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 2048))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectSpec(spec) {
+      return spec is map
+        && spec.keys().hasAll(['projectName', 'buildingType', 'plotWidthM', 'plotLengthM', 'floorsCount'])
+        && spec.projectName is string && spec.projectName.size() >= 1 && spec.projectName.size() <= 160
+        && spec.buildingType is string && spec.buildingType.size() >= 1 && spec.buildingType.size() <= 80
+        && (spec.plotWidthM is int || spec.plotWidthM is float) && spec.plotWidthM > 0 && spec.plotWidthM <= 500
+        && (spec.plotLengthM is int || spec.plotLengthM is float) && spec.plotLengthM > 0 && spec.plotLengthM <= 500
+        && spec.floorsCount is int && spec.floorsCount >= 1 && spec.floorsCount <= 20;
+    }
+
+    function isValidUserProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'buildingType', 'version',
+          'clientUpdatedAt', 'spec', 'elements', 'rooms', 'history',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'buildingType', 'version',
+          'clientUpdatedAt', 'spec', 'elements', 'rooms', 'history',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == projectId
+        && data.userId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.buildingType is string && data.buildingType.size() >= 1 && data.buildingType.size() <= 80
+        && data.version is int && data.version >= 1 && data.version <= 100000
+        && data.clientUpdatedAt is string && data.clientUpdatedAt.size() >= 10 && data.clientUpdatedAt.size() <= 64
+        && isValidProjectSpec(data.spec)
+        && data.elements is list && data.elements.size() <= 2500
+        && data.rooms is list && data.rooms.size() <= 200
+        && data.history is list && data.history.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt'])
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidUserProject(request.resource.data, userId, projectId)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidUserProject(request.resource.data, userId, projectId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'buildingType', 'version', 'clientUpdatedAt',
+            'spec', 'elements', 'rooms', 'history', 'updatedAt'
+          ])
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(projectId);
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

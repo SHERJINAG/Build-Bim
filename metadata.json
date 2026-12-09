@@ -1,0 +1,8 @@
+{
+  "name": "BuildBIM AI",
+  "description": "AI-powered 16-module Building Information Modeling (BIM) platform for 3D building design, structural & MEP engineering, clash detection, quantity extraction, BOQ estimation, 2D CAD drawings, and construction simulation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
