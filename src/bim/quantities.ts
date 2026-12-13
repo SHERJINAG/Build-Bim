@@ -298,11 +298,48 @@ export function extractQuantities(
     'Structural Concrete',
     'Structural',
     'All Floors',
-    `RCC ${project.spec.concreteGrade} Columns`,
+    `RCC ${project.spec.concreteGrade} Columns Concrete Supply`,
     `${cols.length} cols × Σ(b × d × H)`,
     colVol,
     'm³'
   );
+
+  const colShutterArea = Number(
+    cols
+      .reduce(
+        (s, c) =>
+          s +
+          (c.shapeProfile === 'cylindrical'
+            ? Math.PI * ((c.dimensions[0] + c.dimensions[2]) / 2) * c.dimensions[1]
+            : 2 * (c.dimensions[0] + c.dimensions[2]) * c.dimensions[1]),
+        0
+      )
+      .toFixed(2)
+  );
+  if (colShutterArea > 0) {
+    pushItem(
+      'Q-COL-FRM',
+      'Column Formwork & Shuttering',
+      'Structural',
+      'All Floors',
+      'Column Shuttering, MS Yokes, Tie-Rods & Plumb Push-Pull Props',
+      `${cols.length} cols × Σ(Perimeter × H)`,
+      colShutterArea,
+      'm²'
+    );
+  }
+  if (colVol > 0) {
+    pushItem(
+      'Q-COL-PR',
+      'Column Concreting & Curing',
+      'Structural',
+      'All Floors',
+      'Column Concreting, Tremie Hopper Pouring, Needle Vibration & Hessian Curing',
+      `${cols.length} cols × Pouring, 40mm Needle Vibration & 14d Gunny-Bag Curing`,
+      colVol,
+      'm³'
+    );
+  }
 
   const beams = [...byCat('beam'), ...byCat('lintel')];
   const beamVol = beams.reduce((s, e) => s + e.dimensions[0] * e.dimensions[1] * e.dimensions[2], 0);
@@ -362,6 +399,52 @@ export function extractQuantities(
     'm³'
   );
 
+  // 4a. Centering, Shuttering & Telescopic Prop Formwork (Footings, Beams, Slabs & Stairs; Columns itemized in Q-COL-FRM)
+  const ftgShutterArea = ftg.reduce(
+    (s, f) => s + 2 * (f.dimensions[0] + f.dimensions[2]) * f.dimensions[1],
+    0
+  );
+  const beamShutterArea = beams.reduce((s, b) => {
+    const span = Math.max(b.dimensions[0], b.dimensions[2]);
+    const bw = Math.min(b.dimensions[0], b.dimensions[2]);
+    return s + (bw + 2 * b.dimensions[1]) * span;
+  }, 0);
+  const slabEdgeArea = slabs.reduce(
+    (s, sl) => s + 2 * (sl.dimensions[0] + sl.dimensions[2]) * sl.dimensions[1],
+    0
+  );
+  const stairShutterArea = stairs.reduce(
+    (s, st) => s + st.dimensions[0] * Math.hypot(st.dimensions[2] * 0.66, st.dimensions[1] * 0.5) * 2 + st.dimensions[0] * st.dimensions[1],
+    0
+  );
+  const shutteringArea = Number(
+    (ftgShutterArea + beamShutterArea + slabArea + slabEdgeArea + stairShutterArea).toFixed(2)
+  );
+  pushItem(
+    'Q-FRM',
+    'Formwork & Centering',
+    'Structural',
+    'All Floors',
+    'Centering, Shuttering & Formwork for Slabs, Beams, Stairs & Footings',
+    `18mm plywood soffits, side boards & MS Acro-Prop jacks (${slabs.length} slabs, ${beams.length} beams, ${stairs.length} stairs)`,
+    shutteringArea,
+    'm²'
+  );
+
+  // 4a-ii. Slab Concrete Pouring, Line Pumping, Needle Vibration & Ponding Curing
+  if (slabArea > 0) {
+    pushItem(
+      'Q-SLB-PR',
+      'Slab Concrete Pouring',
+      'Structural',
+      'All Floors',
+      'Slab Concrete Pouring, Boom/Line Pumping, Needle Vibration & Ponding Curing',
+      `${slabs.length} slabs × Net Poured Slab Area (power trowel screed + 14d curing)`,
+      slabArea,
+      'm²'
+    );
+  }
+
   // 4b. Architectural Staircase & Balcony Handrails (Linear Meters)
   const balconies = byCat('balcony');
   const stairHandrailM = stairs.reduce((s, e) => {
@@ -398,19 +481,37 @@ export function extractQuantities(
     );
   }
 
-  // 5. Steel Reinforcement (from BBS)
+  // 5. Steel Reinforcement (from BBS — Column Bars & Ties + Footing/Beam/Slab TMT)
   const bbs = extractBBS(project);
   const totalSteelKg = bbs.reduce((s, r) => s + r.totalWeightKg, 0);
-  pushItem(
-    'Q-STL',
-    'Reinforcement Steel',
-    'Reinforcement',
-    'All Floors',
-    `${project.spec.steelGrade} TMT Reinforcement (BBS Derived)`,
-    `Σ(Bar Length × d²/162) across ${bbs.length} bar marks`,
-    totalSteelKg,
-    'kg'
-  );
+  const colMainKg = bbs.find((r) => r.barMark === 'C-01')?.totalWeightKg ?? 0;
+  const colTieKg = bbs.find((r) => r.barMark === 'C-02')?.totalWeightKg ?? 0;
+  const colSteelKg = Number((colMainKg + colTieKg).toFixed(1));
+  if (colSteelKg > 0) {
+    pushItem(
+      'Q-COL-STL',
+      'Column Reinforcement Steel',
+      'Reinforcement',
+      'All Floors',
+      `Column ${project.spec.steelGrade} TMT Reinforcement (Main Longitudinal Bars & Lateral Stirrups)`,
+      `BBS Marks C-01 (${colMainKg.toFixed(1)} kg) + C-02 (${colTieKg.toFixed(1)} kg)`,
+      colSteelKg,
+      'kg'
+    );
+  }
+  const otherSteelKg = Number(Math.max(0, totalSteelKg - colSteelKg).toFixed(1));
+  if (otherSteelKg > 0) {
+    pushItem(
+      'Q-STL',
+      'Reinforcement Steel',
+      'Reinforcement',
+      'All Floors',
+      `Footings, Beams & Slabs ${project.spec.steelGrade} TMT Reinforcement (BBS Derived)`,
+      `Σ(Bar Length × d²/162) across F-01, B-01, B-02 & S-01`,
+      otherSteelKg,
+      'kg'
+    );
+  }
 
   // 5b. Pre-Engineered Building (PEB) Framing, Z-Purlins & PUF Galvalume Roof Across All Industrial Buildings
   const pebPortals = byCat('peb_portal');
@@ -539,6 +640,40 @@ export function extractQuantities(
     );
   }
 
+  // 6b. External MS Cuplock Scaffolding, Catwalk Planks & Green Safety Net Staging
+  const structPerimeterEls = project.elements.filter(
+    (e) => e.floorLevel >= 0 && e.floorLevel < 99 && (e.category === 'wall' || e.category === 'column')
+  );
+  let scMinX = -project.spec.plotWidthM * 0.36;
+  let scMaxX = project.spec.plotWidthM * 0.36;
+  let scMinZ = -project.spec.plotLengthM * 0.36;
+  let scMaxZ = project.spec.plotLengthM * 0.36;
+  if (structPerimeterEls.length > 0) {
+    scMinX = Infinity;
+    scMaxX = -Infinity;
+    scMinZ = Infinity;
+    scMaxZ = -Infinity;
+    for (const el of structPerimeterEls) {
+      scMinX = Math.min(scMinX, el.position[0] - el.dimensions[0] / 2);
+      scMaxX = Math.max(scMaxX, el.position[0] + el.dimensions[0] / 2);
+      scMinZ = Math.min(scMinZ, el.position[2] - el.dimensions[2] / 2);
+      scMaxZ = Math.max(scMaxZ, el.position[2] + el.dimensions[2] / 2);
+    }
+  }
+  const scaffoldPerimeter = 2 * (Math.max(3, scMaxX - scMinX + 1.5) + Math.max(3, scMaxZ - scMinZ + 1.5));
+  const scaffoldHeight = 0.45 + project.spec.floorsCount * project.spec.floorHeightM + 0.4;
+  const scaffoldArea = Number((scaffoldPerimeter * scaffoldHeight).toFixed(2));
+  pushItem(
+    'Q-SCF',
+    'Scaffolding & Staging',
+    'Architectural',
+    'All Floors',
+    'External MS Cuplock Scaffolding, Catwalk Planks & Emerald HDPE Green Safety Net',
+    `Perimeter (${scaffoldPerimeter.toFixed(1)}m) × Elevation Staging Ht (${scaffoldHeight.toFixed(1)}m)`,
+    scaffoldArea,
+    'm²'
+  );
+
   // 7. Toilet & Pantry Dado Wall Tiling (up to 2.1m height around wet rooms)
   const wetRooms = project.rooms.filter(
     (r) =>
@@ -663,14 +798,20 @@ export function extractQuantities(
     ['xray_scanner', 'icu_equipment'].includes(e.category)
   );
   const tvUnits = byCat('tv_showcase');
+  const wallShelves = byCat('wall_shelf');
   const popCeilings = byCat('ceiling_pop');
   const appliances = project.elements.filter((e) => applianceCats.has(e.category));
   const furniture = project.elements.filter(
     (e) =>
       e.discipline === 'Interior' &&
-      !['industrial_machine', 'tv_showcase', 'ceiling_pop', 'xray_scanner', 'icu_equipment'].includes(
-        e.category
-      ) &&
+      ![
+        'industrial_machine',
+        'tv_showcase',
+        'wall_shelf',
+        'ceiling_pop',
+        'xray_scanner',
+        'icu_equipment',
+      ].includes(e.category) &&
       !applianceCats.has(e.category)
   );
   pushItem(
@@ -683,6 +824,18 @@ export function extractQuantities(
     furniture.length,
     'Nos'
   );
+  if (wallShelves.length > 0) {
+    pushItem(
+      'Q-SHF',
+      'Wall-Mounted Shelves',
+      'Interior',
+      'All Floors',
+      'Wall-Mounted Storage, Book, Medical & Tool Shelves',
+      `Count of wall-mounted multi-tier shelf assemblies`,
+      wallShelves.length,
+      'Nos'
+    );
+  }
   if (appliances.length > 0) {
     pushItem(
       'Q-APP',
@@ -990,6 +1143,24 @@ export function extractQuantities(
     }
   }
 
+  // 17. Illuminated Building Nameplate & Campus Signage Boards (Hospital, Industrial, Apartment)
+  const nameBoards = byCat('name_board');
+  const campusSignCount =
+    project.spec.buildingType === 'Industrial Facility' ? campusBuildings.length : 0;
+  const totalSigns = nameBoards.length + campusSignCount;
+  if (totalSigns > 0) {
+    pushItem(
+      'Q-SIGN',
+      'Architectural Signage',
+      'Exterior',
+      'Front Facade & Campus',
+      'Illuminated ACP Facade Nameplate & Campus Building Signboards',
+      `${nameBoards.length} Main Building + ${campusSignCount} Campus Block Signboards`,
+      totalSigns,
+      'Nos'
+    );
+  }
+
   return items;
 }
 
@@ -1038,17 +1209,23 @@ export function extractBOQ(
     'Q-EXC': { section: '1. Earthwork & Foundation', spec: 'Excavation in ordinary/hard soil up to 1.8m depth incl. shoring & dewatering', rateInr: 420, materialShare: 0.12 },
     'Q-PCC': { section: '1. Earthwork & Foundation', spec: '1:3:6 M10 Plain Cement Concrete bed with 40mm coarse aggregate', rateInr: 5600, materialShare: 0.76 },
     'Q-FTG': { section: '1. Earthwork & Foundation', spec: `Ready-mix ${project.spec.concreteGrade} concrete for footings & pedestals incl. shuttering`, rateInr: 7200, materialShare: 0.74 },
-    'Q-COL': { section: '2. RCC Superstructure', spec: `IS 456 ${project.spec.concreteGrade} RMC for columns incl. form-finish shuttering & curing`, rateInr: 8400, materialShare: 0.72 },
+    'Q-COL': { section: '2. RCC Superstructure', spec: `IS 456 ${project.spec.concreteGrade} Ready-Mix Concrete (RMC) Supply for RCC Columns`, rateInr: 7400, materialShare: 0.78 },
+    'Q-COL-FRM': { section: '2. RCC Superstructure', spec: '18mm phenolic plywood column boxes, MS channel clamp yokes, tie-rods, deshuttering release oil & plumb push-pull props', rateInr: 680, materialShare: 0.52 },
+    'Q-COL-PR': { section: '2. RCC Superstructure', spec: 'Tower crane kibble / chute-hopper pouring in lifts, 40mm needle vibrator compaction & 14-day damp hessian gunny-bag curing', rateInr: 1480, materialShare: 0.28 },
     'Q-BM': { section: '2. RCC Superstructure', spec: `IS 456 ${project.spec.concreteGrade} RMC for beams & lintels incl. staging & curing`, rateInr: 8100, materialShare: 0.72 },
     'Q-SLB': { section: '2. RCC Superstructure', spec: `IS 456 ${project.spec.concreteGrade} RMC for slabs/mezzanines incl. waterproofing admixture`, rateInr: 7800, materialShare: 0.73 },
     'Q-STR': { section: '2. RCC Superstructure', spec: `IS 456 ${project.spec.concreteGrade} RCC staircase waist slab & folded steps`, rateInr: 8900, materialShare: 0.68 },
+    'Q-FRM': { section: '2. RCC Superstructure', spec: '18mm phenolic plywood centering, steel channel soldiers, telescopic MS Acro-Prop jacks & deshuttering oil for slabs, beams, stairs & footings', rateInr: 620, materialShare: 0.54 },
+    'Q-SLB-PR': { section: '2. RCC Superstructure', spec: 'Boom/line concrete pump placement, 40mm needle vibrator compaction, power trowel screed levelling & 14-day ponding curing on RCC slabs', rateInr: 245, materialShare: 0.36 },
     'Q-HND': { section: '5. Joinery & Interiors', spec: hndSpec, rateInr: 4200, materialShare: 0.78, tierScope: 'hnd' },
-    'Q-STL': { section: '3. Reinforcement Steel', spec: `${project.spec.steelGrade} TMT bars cutting, bending, binding & placing per BBS`, rateInr: 82, materialShare: 0.83 },
+    'Q-COL-STL': { section: '3. Reinforcement Steel', spec: `${project.spec.steelGrade} TMT vertical main column bars (50d lap) & closed lateral stirrups cutting, bending & cage tying`, rateInr: 86, materialShare: 0.81 },
+    'Q-STL': { section: '3. Reinforcement Steel', spec: `${project.spec.steelGrade} TMT bars for footings, beams & slabs cutting, bending, binding & placing per BBS`, rateInr: 82, materialShare: 0.83 },
     'Q-PEB-P': { section: '3B. Pre-Engineered Building (PEB)', spec: `Shot-blasted ${project.spec.steelGrade} built-up tapered H-section portal columns & rafters w/ anchor bolts & erection`, rateInr: 142, materialShare: 0.78 },
     'Q-PEB-S': { section: '3B. Pre-Engineered Building (PEB)', spec: 'High-tensile galvanized cold-formed Z-purlins (200x60x2.5mm), eave struts & sag rods', rateInr: 124, materialShare: 0.80 },
     'Q-PEB-C': { section: '3B. Pre-Engineered Building (PEB)', spec: '50mm PUF insulated pre-painted galvalume profile sheeting, ridge capping & SS rotary turbo ventilators', rateInr: 1850, materialShare: 0.78 },
-    'Q-MSN': { section: '4. Masonry & Wall Systems', spec: `Blockwork / Clay Brick masonry in CM 1:5 with scaffolding & curing`, rateInr: 6800, materialShare: 0.72 },
+    'Q-MSN': { section: '4. Masonry & Wall Systems', spec: `Blockwork / Clay Brick masonry in CM 1:5 with internal trestle staging & curing`, rateInr: 6800, materialShare: 0.72 },
     'Q-AER': { section: '4. Masonry & Wall Systems', spec: 'HIL Aerocon 100mm tongue-and-groove prefab panels w/ GI channels & sealant', rateInr: 2150, materialShare: 0.78 },
+    'Q-SCF': { section: '4. Masonry & Wall Systems', spec: 'Double-row tubular MS cuplock scaffolding, diagonal cross-bracing, timber/steel catwalk planks, toe-boards, guardrails & emerald HDPE safety net', rateInr: 285, materialShare: 0.48 },
     'Q-DADO': { section: '4. Masonry & Wall Systems', spec: 'Digital glazed ceramic wall dado tiles up to 2.1m height in toilets & pantry', rateInr: 1280, materialShare: 0.70, tierScope: 'int' },
     'Q-PLS': { section: '4. Masonry & Wall Systems', spec: '12mm/15mm CM 1:4 plastering with chicken mesh at RCC-masonry joints', rateInr: 360, materialShare: 0.56, tierScope: 'ext' },
     'Q-PNT': { section: '4. Masonry & Wall Systems', spec: `2 coats putty, 1 primer, 2 coats emulsion (${project.spec.exteriorPaintColor} / ${project.spec.interiorPaintColor})`, rateInr: 245, materialShare: 0.62, tierScope: 'ext' },
@@ -1059,6 +1236,7 @@ export function extractBOQ(
     'Q-INT': { section: '5. Joinery & Interiors', spec: 'Full modular kitchen w/ chimney, reception desk, sofas, lounge chairs, dining, beds & wardrobes', rateInr: 42000, materialShare: 0.78, tierScope: 'int' },
     'Q-APP': { section: '5. Joinery & Interiors', spec: 'Double-door inverter fridge, front-load washer, microwave, 25L geyser, RO purifier, study desk, coffee & dressing tables', rateInr: 34000, materialShare: 0.84, tierScope: 'int' },
     'Q-TV': { section: '5. Joinery & Interiors', spec: 'Walnut/Onyx veneer TV showcase unit w/ 55" 4K LED TV, soundbar & lit shelves', rateInr: 72000, materialShare: 0.82, tierScope: 'int' },
+    'Q-SHF': { section: '5. Joinery & Interiors', spec: 'Teak laminate, SS 304 medical & slotted MS wall-mounted shelves w/ heavy brackets', rateInr: 6800, materialShare: 0.78, tierScope: 'int' },
     'Q-POP': { section: '5. Joinery & Interiors', spec: 'Gypsum recessed cove false ceiling w/ warm LED strip, chandelier & spot downlights', rateInr: 1380, materialShare: 0.62, tierScope: 'int' },
     'Q-MCH': { section: '5. Joinery & Interiors', spec: 'Heavy industrial CNC / high-bay production equipment foundation & rigging', rateInr: 1450000, materialShare: 0.88 },
     'Q-MED': { section: '5. Joinery & Interiors', spec: 'Medical-grade X-Ray / CT gantry imaging & ICU ventilator/monitor tower installation', rateInr: 680000, materialShare: 0.88, tierScope: 'int' },
@@ -1073,6 +1251,7 @@ export function extractBOQ(
     'Q-ELC-D': { section: '6. MEP Services', spec: 'Schneider/Havells 3-phase DB, MCBs, modular switchboards, LED panels & BLDC fans', rateInr: 6800, materialShare: 0.76, tierScope: 'int' },
     'Q-TUB': { section: '6. MEP Services', spec: 'Philips/Crompton 20W 4ft polycarbonate LED tube lights & industrial twin battens', rateInr: 950, materialShare: 0.78, tierScope: 'int' },
     'Q-STLGT': { section: '7. External Site & Utilities', spec: '5.2m octagonal GI pole w/ 60W IP66 COB LED street luminaire & concrete plinth', rateInr: 18500, materialShare: 0.76, tierScope: 'ext' },
+    'Q-SIGN': { section: '7. External Site & Utilities', spec: 'Powder-coated ACP fascia signboard frame w/ backlit 3D CNC acrylic lettering & LED driver', rateInr: 48000, materialShare: 0.78, tierScope: 'ext' },
     'Q-HVC-D': { section: '6. MEP Services', spec: '24G GI duct fabrication & nitrile rubber thermal insulation', rateInr: 1350, materialShare: 0.70 },
     'Q-HVC-U': { section: '6. MEP Services', spec: 'Inverter Split/Cassette AC units, toilet exhaust fans & diffusers', rateInr: 36000, materialShare: 0.82, tierScope: 'int' },
     'Q-CMP-IND': { section: '8. Industrial Estate Campus', spec: 'Campus PEB production sheds, logistics warehouses & admin civil/plinth/flooring/MEP shell', rateInr: 14200, materialShare: 0.72 },

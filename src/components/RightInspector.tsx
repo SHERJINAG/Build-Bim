@@ -75,6 +75,7 @@ const INTERIOR_CATALOG: Array<{
   { label: 'Coffee Table', category: 'coffee_table', dims: [1.05, 0.44, 0.62], material: 'Tempered Glass + Walnut Frame', color: '#78350F' },
   { label: 'Dressing Table', category: 'dressing_table', dims: [1.0, 1.75, 0.46], material: 'Laminate + Full-Length Mirror', color: '#92400E' },
   { label: 'Shoe Rack', category: 'shoe_rack', dims: [0.95, 1.05, 0.36], material: 'Ventilated Teak Laminate Cabinet', color: '#78350F' },
+  { label: 'Wall Shelf', category: 'wall_shelf', dims: [1.2, 0.78, 0.28], material: 'Teak Laminate + Powder-Coated Brackets', color: '#78350F' },
   { label: 'Pantry Counter', category: 'pantry_counter', dims: [2.2, 2.1, 0.65], material: 'SS Sink + Granite', color: '#475569' },
   { label: 'Western WC', category: 'toilet', dims: [0.42, 0.78, 0.68], material: 'Vitreous Ceramic', color: '#FFFFFF' },
   { label: 'Vanity Basin', category: 'sink', dims: [0.9, 0.86, 0.48], material: 'Ceramic Basin + Mirror', color: '#FFFFFF' },
@@ -249,18 +250,25 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
   const renderProjectSetupForm = () => (
     <form onSubmit={handleApplySpec} className="space-y-3 text-xs">
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-3 gap-1">
         <button
           type="button"
           onClick={() => onOpenStudio('models', draftSpec)}
-          className="py-1.5 px-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded flex items-center justify-center gap-1"
+          className="py-1.5 px-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded flex items-center justify-center whitespace-nowrap text-[11px]"
         >
           30 Models
         </button>
         <button
           type="button"
+          onClick={() => onOpenStudio('custom_builder', draftSpec)}
+          className="py-1.5 px-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded flex items-center justify-center whitespace-nowrap text-[11px]"
+        >
+          Build My Own
+        </button>
+        <button
+          type="button"
           onClick={() => onOpenStudio('sketcher', draftSpec)}
-          className="py-1.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded flex items-center justify-center gap-1"
+          className="py-1.5 px-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded flex items-center justify-center whitespace-nowrap text-[11px]"
         >
           Draw 2D Plan
         </button>
@@ -994,11 +1002,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                             ? 1.93
                             : item.category === 'microwave'
                               ? 1.37
-                              : item.category === 'street_light' || item.category === 'septic_tank' || item.category === 'borewell'
-                                ? 0
-                                : item.category === 'tap'
-                                  ? 1.15
-                                  : 0.45,
+                              : item.category === 'wall_shelf'
+                                ? 1.9
+                                : item.category === 'street_light' || item.category === 'septic_tank' || item.category === 'borewell'
+                                  ? 0
+                                  : item.category === 'tap'
+                                    ? 1.15
+                                    : 0.45,
                     0.5,
                   ],
                   dimensions: item.dims,

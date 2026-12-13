@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Paintbrush, Home, Factory, Layers, Check, Building2, PenTool } from 'lucide-react';
+import { X, Paintbrush, Home, Factory, Layers, Check, Building2, PenTool, LayoutGrid } from 'lucide-react';
 import {
   PAINT_SWATCHES,
   supportsPackageTiers,
@@ -29,10 +29,18 @@ import {
   type PresetCategory,
 } from '../bim/presets';
 import { feetToMeters, floorLabel, metersToFeet } from '../bim/units';
+import { CustomBuildingBuilder } from './CustomBuildingBuilder';
 import { FloorPlanSketcher } from './FloorPlanSketcher';
 import { NumericInput } from './NumericInput';
 
-export type StudioTab = 'models' | 'sketcher' | 'general' | 'paint' | 'residential' | 'industrial';
+export type StudioTab =
+  | 'models'
+  | 'custom_builder'
+  | 'sketcher'
+  | 'general'
+  | 'paint'
+  | 'residential'
+  | 'industrial';
 
 interface BuildingStudioModalProps {
   open: boolean;
@@ -196,6 +204,19 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
           </button>
           <button
             type="button"
+            data-testid="studio-tab-custom-builder"
+            onClick={() => setTab('custom_builder')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
+              tab === 'custom_builder'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            <LayoutGrid className="w-3.5 h-3.5" />
+            Build My Own
+          </button>
+          <button
+            type="button"
             onClick={() => setTab('sketcher')}
             className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
               tab === 'sketcher' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -348,6 +369,21 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                 })}
               </div>
             </div>
+          )}
+
+          {tab === 'custom_builder' && (
+            <CustomBuildingBuilder
+              baseSpec={draft}
+              unitSystem={unitSystem}
+              onBuildCustom3D={(nextSpec, note) => {
+                onRegenerate(nextSpec, note);
+                onClose();
+              }}
+              onOpenInSketcher={(plans, programSpec) => {
+                setDraft({ ...programSpec, customFloorPlans: plans });
+                setTab('sketcher');
+              }}
+            />
           )}
 
           {tab === 'sketcher' && (
@@ -956,6 +992,69 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* 1F & 2F Upper-Floor Corridors Toggle */}
+              <div className="p-3 border border-slate-200 rounded bg-slate-50 space-y-2">
+                <div className="font-semibold text-slate-800">
+                  1F &amp; 2F Upper-Floor Corridor Passages
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {Array.from({ length: Math.max(2, draft.floorsCount) }, (_, idx) => idx)
+                    .filter((fIdx) => fIdx >= 1)
+                    .map((fIdx) => {
+                      const configs = ensureFloorConfigs(
+                        Math.max(draft.floorsCount, fIdx + 1),
+                        draft.buildingType,
+                        draft.floorConfigs
+                      );
+                      const fc = configs[fIdx];
+                      const enabled = fc?.hasCorridor ?? true;
+                      return (
+                        <div
+                          key={fIdx}
+                          className="flex items-center justify-between gap-2 p-2 bg-white border border-slate-200 rounded"
+                        >
+                          <label className="flex items-center gap-2 cursor-pointer text-slate-800 font-medium">
+                            <input
+                              type="checkbox"
+                              checked={enabled}
+                              onChange={(e) => {
+                                const next = ensureFloorConfigs(
+                                  Math.max(draft.floorsCount, fIdx + 1),
+                                  draft.buildingType,
+                                  draft.floorConfigs
+                                );
+                                next[fIdx] = { ...next[fIdx], hasCorridor: e.target.checked };
+                                setDraft({ ...draft, floorConfigs: next });
+                              }}
+                              className="accent-blue-600"
+                            />
+                            <span>{floorLabel(fIdx)} Corridor Passage</span>
+                          </label>
+                          <div className="flex items-center gap-1">
+                            <NumericInput
+                              step={0.1}
+                              min={1.05}
+                              max={2.2}
+                              value={fc?.corridorWidthM ?? 1.3}
+                              onChange={(w) => {
+                                const next = ensureFloorConfigs(
+                                  Math.max(draft.floorsCount, fIdx + 1),
+                                  draft.buildingType,
+                                  draft.floorConfigs
+                                );
+                                next[fIdx] = { ...next[fIdx], corridorWidthM: w };
+                                setDraft({ ...draft, floorConfigs: next });
+                              }}
+                              className="w-16 px-1.5 py-1 border border-slate-200 rounded font-mono text-[11px] tabular-nums"
+                            />
+                            <span className="text-[10px] text-slate-400">m</span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
             </div>
           )}
 
@@ -1038,6 +1137,31 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                     ))}
                   </select>
                 </div>
+
+                {activeFloorIdx >= 1 && (
+                  <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+                    <label className="flex items-center gap-2 cursor-pointer font-semibold text-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={activeFloorCfg.hasCorridor ?? true}
+                        onChange={(e) => updateFloorCfg({ hasCorridor: e.target.checked })}
+                        className="accent-blue-600"
+                      />
+                      <span>Include {floorLabel(activeFloorIdx)} Corridor Passage</span>
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-slate-600">Corridor Width (m):</span>
+                      <NumericInput
+                        step={0.1}
+                        min={1.1}
+                        max={2.6}
+                        value={activeFloorCfg.corridorWidthM ?? 2.1}
+                        onChange={(w) => updateFloorCfg({ corridorWidthM: w })}
+                        className="w-16 px-2 py-1 border border-slate-200 rounded bg-white font-mono tabular-nums"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Industrial Rooms on Selected Floor */}
@@ -1519,7 +1643,7 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
           <div className="text-[11px] text-slate-500">
             All 3D geometry, 2D plans, quantities, BBS & BOQ automatically recalculate from these selections.
           </div>
-          {tab !== 'models' && tab !== 'sketcher' && (
+          {tab !== 'models' && tab !== 'sketcher' && tab !== 'custom_builder' && (
             <div className="flex items-center gap-2">
               <button
                 type="button"

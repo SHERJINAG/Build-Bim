@@ -74,7 +74,10 @@ export function extractConstructionPlan(
     const desc = row.description.toLowerCase();
     let st = 7;
     if (desc.includes('excavation')) st = 1;
-    else if (desc.includes('pcc') || desc.includes('footing')) st = 2;
+    else if (desc.includes('pcc') || desc.includes('footing') && !desc.includes('shuttering')) st = 2;
+    else if (desc.includes('shuttering') || desc.includes('formwork')) st = 3;
+    else if (desc.includes('slab concrete pouring')) st = 4;
+    else if (desc.includes('scaffolding')) st = 5;
     else if (desc.includes('column') || desc.includes('beam')) st = 3;
     else if (desc.includes('handrail') || desc.includes('railing') || desc.includes('reception') || desc.includes('fridge') || desc.includes('washing')) st = 7;
     else if (desc.includes('slab') || desc.includes('staircase') || desc.includes('reinforcement') || desc.includes('tmt')) st = 4;
@@ -82,7 +85,8 @@ export function extractConstructionPlan(
     else if (desc.includes('campus') || desc.includes('canteen & mess') || desc.includes('hostel')) st = 8;
     else if (desc.includes('masonry') || desc.includes('aerocon') || desc.includes('door') || desc.includes('shutter') || desc.includes('window')) st = 5;
     else if (desc.includes('cpvc') || desc.includes('swr') || desc.includes('conduit') || desc.includes('wiring') || desc.includes('duct') || desc.includes('wcs') || desc.includes('distribution') || desc.includes('septic') || desc.includes('borewell') || desc.includes('tap') || desc.includes('tube light')) st = 6;
-    else if (desc.includes('plaster') || desc.includes('painting') || desc.includes('tile') || desc.includes('dado') || desc.includes('epox') || desc.includes('modular') || desc.includes('chairs') || desc.includes('tv') || desc.includes('gypsum') || desc.includes('machinery') || desc.includes('x-ray') || desc.includes('ac units')) st = 7;
+    else if (desc.includes('plaster') || desc.includes('painting') || desc.includes('tile') || desc.includes('dado') || desc.includes('epox') || desc.includes('modular') || desc.includes('chairs') || desc.includes('tv') || desc.includes('wall-mounted') || desc.includes('shelves') || desc.includes('gypsum') || desc.includes('machinery') || desc.includes('x-ray') || desc.includes('ac units')) st = 7;
+    else if (desc.includes('nameplate') || desc.includes('signboard')) st = 8;
     else st = 8;
 
     // Split RCC structural/steel proportionally between Ground RCC (Stage 3) & Superstructure (Stage 4)
@@ -176,19 +180,19 @@ export function extractConstructionPlan(
     {
       stage: 3,
       name: 'Plinth & Ground RCC',
-      activity: 'Pedestals, earth backfill compaction, plinth beams, columns & ground slab',
+      activity: 'Ground column rebar cages & stirrups, column shuttering yokes, column concreting & curing, plus Acro-Prop 1F slab shuttering & pour',
       pred: 'Stage 2',
       dur: d3,
       start: s3Start,
       end: s3End,
       crew: '5 Centering Carpenters, 4 Bar Benders, 4 Masons, 8 Helpers',
       headcount: isIndustrial ? 24 : 21,
-      deliverables: `Plinth level + Ground floor RCC frame completed`,
+      deliverables: `Ground columns rebar/shuttering/concreted + 1F slab poured`,
     },
     {
       stage: 4,
       name: 'Upper RCC Superstructure',
-      activity: 'Upper floor columns, beams, mezzanine/full slabs & staircase flights',
+      activity: 'Upper column Fe500 cages, column boxes & concrete hopper pour, MS Acro-Prop beam/slab shuttering, rebar mesh, boom-pump pour & curing',
       pred: 'Stage 3',
       dur: d4,
       start: s4Start,
@@ -199,8 +203,8 @@ export function extractConstructionPlan(
     },
     {
       stage: 5,
-      name: 'Masonry, Aerocon & Openings',
-      activity: 'Brick/Blockwork walls, Aerocon panels, lintels, door frames & rolling shutters',
+      name: 'Masonry, Scaffolding & Openings',
+      activity: 'Double-row MS cuplock scaffolding & green safety net, brick/AAC/Aerocon walls, lintels & openings',
       pred: 'Stage 4 (Partial)',
       dur: d5,
       start: s5Start,

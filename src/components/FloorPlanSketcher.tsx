@@ -41,6 +41,7 @@ const ROOM_META: Record<
   dining: { label: 'Dining', fill: '#E0F2FE', stroke: '#0284C7', short: 'DIN' },
   bedroom: { label: 'Bedroom', fill: '#FCE7F3', stroke: '#DB2777', short: 'BED' },
   bathroom: { label: 'Bathroom / WC', fill: '#CCFBF1', stroke: '#0F766E', short: 'BATH' },
+  corridor: { label: 'Corridor / Hallway', fill: '#E2E8F0', stroke: '#475569', short: 'CORR' },
   parking: { label: 'Car Parking', fill: '#E2E8F0', stroke: '#475569', short: 'PARK' },
   garden: { label: 'Garden / Lawn', fill: '#BBF7D0', stroke: '#15803D', short: 'GRD' },
   balcony: { label: 'Balcony Deck', fill: '#BAE6FD', stroke: '#0369A1', short: 'BAL' },
@@ -357,7 +358,10 @@ export function createStarterCustomPlans(
     { floorLevel: 0, rooms: gfRooms, openings: gfOpenings },
   ];
 
-  for (let f = 1; f < Math.max(1, floorsCount); f++) {
+  for (let f = 1; f < Math.max(2, floorsCount); f++) {
+    const corrW = snapQ(Math.min(1.4, Math.max(1.15, rightW * 0.28)));
+    const studyW = snapQ(Math.max(1.2, rightW * 0.56 - corrW * 0.5));
+    const stairW = snapQ(Math.max(1.4, rightW - corrW - studyW));
     const f1Rooms: CustomRoomRect[] = [
       {
         id: `RM-F${f}-BAL`,
@@ -367,6 +371,15 @@ export function createStarterCustomPlans(
         z: snapQ(bTopZ + bL + 0.85),
         width: snapQ(rightW * 0.9),
         depth: 1.7,
+      },
+      {
+        id: `RM-F${f}-CORR`,
+        label: f === 1 ? '1F Corridor' : f === 2 ? '2F Corridor' : `Corridor F${f}`,
+        kind: 'corridor',
+        x: snapQ(bLeftX + leftW + corrW / 2),
+        z: snapQ(bTopZ + rearD + midD / 2),
+        width: corrW,
+        depth: midD,
       },
       {
         id: `RM-F${f}-LNG`,
@@ -390,18 +403,18 @@ export function createStarterCustomPlans(
         id: `RM-F${f}-STR`,
         label: 'Staircase',
         kind: 'staircase',
-        x: snapQ(bLeftX + leftW + rightW * 0.8),
+        x: snapQ(bLeftX + leftW + corrW + studyW + stairW / 2),
         z: snapQ(bTopZ + rearD + midD / 2),
-        width: snapQ(rightW * 0.4),
+        width: stairW,
         depth: midD,
       },
       {
         id: `RM-F${f}-STD`,
         label: 'Study & Puja',
         kind: 'study',
-        x: snapQ(bLeftX + leftW + rightW * 0.3),
+        x: snapQ(bLeftX + leftW + corrW + studyW / 2),
         z: snapQ(bTopZ + rearD + midD / 2),
-        width: snapQ(rightW * 0.6),
+        width: studyW,
         depth: midD,
       },
       {
@@ -458,7 +471,7 @@ export const FloorPlanSketcher: React.FC<FloorPlanSketcherProps> = ({
   const [plans, setPlans] = useState<CustomFloorPlan[]>(() =>
     initialPlans && initialPlans.length > 0
       ? initialPlans
-      : createStarterCustomPlans(plotWidthM, plotLengthM, Math.max(2, floorsCount))
+      : createStarterCustomPlans(plotWidthM, plotLengthM, Math.max(3, floorsCount))
   );
   const [activeFloor, setActiveFloor] = useState<number>(0);
   const [tool, setTool] = useState<ToolMode>('select');
@@ -753,8 +766,17 @@ export const FloorPlanSketcher: React.FC<FloorPlanSketcherProps> = ({
 
   const handleQuickAddRoom = (kind: CustomRoomKind) => {
     const meta = ROOM_META[kind];
-    const w = kind === 'bathroom' ? 2.0 : kind === 'garden' ? 3.5 : kind === 'balcony' ? 3.4 : 3.5;
-    const d = kind === 'bathroom' ? 1.8 : kind === 'balcony' ? 1.6 : 3.2;
+    const w =
+      kind === 'bathroom'
+        ? 2.0
+        : kind === 'corridor'
+          ? 1.4
+          : kind === 'garden'
+            ? 3.5
+            : kind === 'balcony'
+              ? 3.4
+              : 3.5;
+    const d = kind === 'bathroom' ? 1.8 : kind === 'balcony' ? 1.6 : kind === 'corridor' ? 4.4 : 3.2;
     const offset = (currentPlan.rooms.length % 4) * 0.6 - 0.9;
     const newRm: CustomRoomRect = {
       id: `RM-F${activeFloor}-${Date.now().toString(36).slice(-4).toUpperCase()}`,

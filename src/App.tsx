@@ -14,10 +14,12 @@ import {
   Moon,
   Building2,
   PenTool,
+  LayoutGrid,
   LogIn,
   LogOut,
   Cloud,
   Wrench,
+  Gamepad2,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -30,6 +32,7 @@ import {
   syncUserProfile,
 } from './firebase';
 import {
+  createDefaultFloorConfigs,
   generateProjectFromSpec,
   getDefaultProjectSpec,
 } from './bim/generator';
@@ -54,7 +57,10 @@ import {
   type ProjectSpec,
   type UnitSystem,
 } from './bim/types';
-import type { SimSpeed } from './bim/siteSimulation';
+import {
+  advanceSimulationProgress,
+  type SimSpeed,
+} from './bim/siteSimulation';
 import { feetToMeters, floorLabel, formatLength } from './bim/units';
 import {
   Viewport3D,
@@ -73,6 +79,9 @@ import {
   BuildingStudioModal,
   type StudioTab,
 } from './components/BuildingStudioModal';
+import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { BUILDING_MODEL_PRESETS, buildSpecFromPreset } from './bim/presets';
+import { CityGameViewport } from './components/CityGameViewport';
 
 const ALL_DISCIPLINES_ON: Record<Discipline, boolean> = {
   Architectural: true,
@@ -94,7 +103,11 @@ export default function App() {
   );
   const [savedProjects, setSavedProjects] = useState<BimProject[]>([]);
   const [activeModule, setActiveModule] = useState<ModuleId>(2);
-  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
+  const [viewMode, setViewMode] = useState<'3d' | '2d' | 'game'>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1'
+      ? 'game'
+      : '3d'
+  );
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('imperial');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [visibleDisciplines, setVisibleDisciplines] =
@@ -123,6 +136,11 @@ export default function App() {
   const [simProgress, setSimProgress] = useState<number>(100);
   const [simPlaying, setSimPlaying] = useState<boolean>(false);
   const [simSpeed, setSimSpeed] = useState<SimSpeed>(1);
+  const [simLoop, setSimLoop] = useState<boolean>(true);
+  const simProgressRef = useRef<number>(simProgress);
+  simProgressRef.current = simProgress;
+  const simLoopRef = useRef<boolean>(simLoop);
+  simLoopRef.current = simLoop;
 
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
@@ -186,19 +204,43 @@ export default function App() {
     return () => unsub();
   }, [loadLocalProjects]);
 
-  // 4D Construction Simulation Playback (1x / 2x / 5x)
+  // 4D Construction Simulation Smooth Playback & Looping (1x / 2x / 5x)
   useEffect(() => {
     if (!simPlaying) return;
-    const timer = window.setInterval(() => {
-      setSimProgress((prev) => {
-        if (prev >= 100) {
-          setSimPlaying(false);
-          return 100;
-        }
-        return Math.min(100, prev + 0.65 * simSpeed);
-      });
-    }, 220);
-    return () => window.clearInterval(timer);
+    let rafId = 0;
+    let lastTickMs = performance.now();
+    let lastCommitMs = lastTickMs;
+    let accumProgress = simProgressRef.current >= 100 ? 1 : simProgressRef.current;
+    if (simProgressRef.current >= 100) {
+      setSimProgress(1);
+    }
+
+    const step = (now: number) => {
+      const dtSec = Math.min(0.12, Math.max(0.001, (now - lastTickMs) / 1000));
+      lastTickMs = now;
+      const res = advanceSimulationProgress(
+        accumProgress,
+        dtSec,
+        simSpeed,
+        simLoopRef.current
+      );
+      accumProgress = res.progress;
+
+      if (!res.shouldContinue) {
+        setSimProgress(100);
+        setSimPlaying(false);
+        return;
+      }
+
+      if (res.wrapped || now - lastCommitMs >= 110) {
+        lastCommitMs = now;
+        setSimProgress(accumProgress);
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
   }, [simPlaying, simSpeed]);
 
   // Derived BIM Calculations (strictly synchronized to live geometry)
@@ -303,7 +345,7 @@ export default function App() {
       setCutawayHeightM(maxBuildingHeightM + 1);
       setBottomTab('simulation');
       setBottomCollapsed(false);
-      if (simProgress >= 100) setSimProgress(8);
+      if (simProgress >= 100) setSimProgress(1);
       setSimPlaying(true);
     } else if (id === 16) {
       setBottomTab('ai_docs');
@@ -327,6 +369,18 @@ export default function App() {
     window.setTimeout(() => {
       viewportRef.current?.setCameraPreset(walkMode ? 'walk' : 'iso');
     }, 40);
+  };
+
+  const handleOpenPlotInBim = (presetId: string, plotName: string) => {
+    const preset = BUILDING_MODEL_PRESETS.find((p) => p.id === presetId) ?? BUILDING_MODEL_PRESETS[0];
+    if (preset) {
+      const nextSpec = {
+        ...buildSpecFromPreset(preset, createDefaultFloorConfigs),
+        projectName: plotName,
+      };
+      handleRegenerateProject(nextSpec, `Loaded from City Contract: ${plotName}`);
+    }
+    setViewMode('3d');
   };
 
   const handleApplyPaintOnly = (
@@ -510,6 +564,7 @@ export default function App() {
         coffee_table: { name: 'Dropped Coffee Table', dims: [1.05, 0.44, 0.62], material: 'Tempered Glass + Walnut Frame', color: '#78350F', disc: 'Interior' },
         dressing_table: { name: 'Dropped Dressing Table', dims: [1.0, 1.75, 0.46], material: 'Laminate + Full-Length Mirror', color: '#92400E', disc: 'Interior' },
         shoe_rack: { name: 'Dropped Shoe Rack', dims: [0.95, 1.05, 0.36], material: 'Ventilated Teak Laminate Cabinet', color: '#78350F', disc: 'Interior' },
+        wall_shelf: { name: 'Dropped Wall Shelf', dims: [1.2, 0.78, 0.28], material: 'Teak Laminate + Powder-Coated Brackets', color: '#78350F', disc: 'Interior' },
         pantry_counter: { name: 'Dropped Pantry Counter', dims: [2.2, 2.1, 0.65], material: 'SS Sink + Granite', color: '#475569', disc: 'Interior' },
         ac_unit: { name: 'Dropped Split AC', dims: [0.95, 0.3, 0.24], material: 'Inverter Split AC', color: '#F1F5F9', disc: 'HVAC' },
         fan: { name: 'Dropped Ceiling Fan', dims: [1.2, 0.3, 1.2], material: 'BLDC Aluminum', color: '#475569', disc: 'Electrical' },
@@ -537,11 +592,13 @@ export default function App() {
               ? pos[1] + 1.92
               : category === 'water_purifier'
                 ? pos[1] + 1.48
-                : category === 'microwave'
-                  ? pos[1] + 0.92
-                  : category === 'street_light' || category === 'septic_tank' || category === 'borewell'
-                    ? 0
-                    : pos[1];
+                : category === 'wall_shelf'
+                  ? pos[1] + 1.45
+                  : category === 'microwave'
+                    ? pos[1] + 0.92
+                    : category === 'street_light' || category === 'septic_tank' || category === 'borewell'
+                      ? 0
+                      : pos[1];
       setProject((prev) => ({
         ...prev,
         updatedAt: new Date().toISOString(),
@@ -826,19 +883,21 @@ export default function App() {
   return (
     <div className="h-screen w-screen flex flex-col bg-[#F4F6F9] text-slate-900 overflow-hidden">
       {/* Top Bar (3-zone layout) */}
-      <header className="h-12 bg-white border-b border-slate-200 px-2.5 lg:px-4 flex items-center justify-between gap-2 lg:gap-3 xl:gap-5 shrink-0 z-20">
-        <div className="flex items-center gap-2 lg:gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileLeftOpen((v) => !v);
-              setMobileRightOpen(false);
-            }}
-            aria-label="Toggle module navigation"
-            className="lg:hidden p-1.5 rounded border border-slate-200 text-slate-700"
-          >
-            {mobileLeftOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-          </button>
+      <header className="h-12 bg-white border-b border-slate-200 px-2.5 lg:px-3.5 flex items-center justify-between gap-1.5 lg:gap-2 shrink-0 z-20">
+        <div className="flex items-center gap-2 shrink-0">
+          {viewMode !== 'game' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileLeftOpen((v) => !v);
+                setMobileRightOpen(false);
+              }}
+              aria-label="Toggle module navigation"
+              className="lg:hidden p-1.5 rounded border border-slate-200 text-slate-700"
+            >
+              {mobileLeftOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
+          )}
           <a
             href="#top"
             onClick={(e) => e.preventDefault()}
@@ -848,7 +907,7 @@ export default function App() {
           </a>
         </div>
 
-        <nav className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-xs font-medium text-slate-600">
+        <nav className="hidden xl:flex items-center gap-2.5 2xl:gap-4 text-xs font-medium text-slate-600">
           <button
             type="button"
             onClick={() => setViewMode('3d')}
@@ -858,7 +917,7 @@ export default function App() {
                 : 'border-transparent hover:text-slate-900'
             }`}
           >
-            3D Viewport
+            3D
           </button>
           <button
             type="button"
@@ -869,7 +928,18 @@ export default function App() {
                 : 'border-transparent hover:text-slate-900'
             }`}
           >
-            2D Drawings
+            2D
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('game')}
+            className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+              viewMode === 'game'
+                ? 'border-amber-600 text-amber-700 font-semibold'
+                : 'border-transparent hover:text-slate-900'
+            }`}
+          >
+            City Game
           </button>
           <button
             type="button"
@@ -889,7 +959,17 @@ export default function App() {
             }}
             className="whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:text-slate-900 transition-colors"
           >
-            BOQ & Cost
+            BOQ
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBottomTab('concealed_mep');
+              setBottomCollapsed(false);
+            }}
+            className="whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:text-slate-900 transition-colors"
+          >
+            MEP &amp; Pipes
           </button>
           <button
             type="button"
@@ -899,7 +979,7 @@ export default function App() {
             }}
             className="whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:text-slate-900 transition-colors"
           >
-            Sequence & Crew
+            Sequence
           </button>
           <button
             type="button"
@@ -909,11 +989,11 @@ export default function App() {
             }}
             className="whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:text-slate-900 transition-colors"
           >
-            AI & Exports
+            Exports
           </button>
         </nav>
 
-        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+        <div className="flex items-center gap-1 lg:gap-1.5 shrink-0">
           {saveFeedback && (
             <span className="text-xs font-medium text-emerald-700 whitespace-nowrap">
               {saveFeedback}
@@ -921,14 +1001,35 @@ export default function App() {
           )}
           <button
             type="button"
+            data-testid="enter-city-game-btn"
+            onClick={() => setViewMode(viewMode === 'game' ? '3d' : 'game')}
+            className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-bold border border-amber-400 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-md whitespace-nowrap shrink-0 transition-colors shadow-sm"
+          >
+            <Gamepad2 className="w-3.5 h-3.5" />
+            <span>{viewMode === 'game' ? '3D BIM' : 'City Game'}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setStudioTab('models');
               setStudioOpen(true);
             }}
-            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
+            className="hidden md:flex items-center gap-1 px-2 py-1.5 text-xs font-medium border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
           >
             <Building2 className="w-3.5 h-3.5 text-blue-600" />
             <span>30 Models</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-custom-builder-btn"
+            onClick={() => {
+              setStudioTab('custom_builder');
+              setStudioOpen(true);
+            }}
+            className="hidden md:flex items-center gap-1 px-2 py-1.5 text-xs font-medium border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
+          >
+            <LayoutGrid className="w-3.5 h-3.5 text-indigo-600" />
+            <span>Build My Own</span>
           </button>
           <button
             type="button"
@@ -936,10 +1037,11 @@ export default function App() {
               setStudioTab('sketcher');
               setStudioOpen(true);
             }}
-            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
+            className="hidden md:flex items-center gap-1 px-2 py-1.5 text-xs font-medium border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
           >
             <PenTool className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Draw 2D -&gt; 3D</span>
+            <span className="hidden 2xl:inline">Draw 2D -&gt; 3D</span>
+            <span className="2xl:hidden">2D -&gt; 3D</span>
           </button>
           <button
             type="button"
@@ -949,20 +1051,21 @@ export default function App() {
               );
               setStudioOpen(true);
             }}
-            className="flex items-center gap-1 px-2 md:px-2.5 py-1.5 text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
+            className="hidden sm:flex items-center gap-1 px-2 py-1.5 text-xs font-medium border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
           >
             <Sliders className="w-3.5 h-3.5 text-blue-600" />
-            <span className="hidden 2xl:inline">Layout & Paint Studio</span>
+            <span className="hidden 2xl:inline">Layout &amp; Paint</span>
             <span className="2xl:hidden">Studio</span>
           </button>
+          <PWAInstallButton />
           <button
             type="button"
             onClick={handleSaveProject}
-            className="flex items-center gap-1 px-2 md:px-2.5 lg:px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-md whitespace-nowrap shrink-0 transition-colors"
+            className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-md whitespace-nowrap shrink-0 transition-colors"
           >
             {authUser ? <Cloud className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
-            <span className="hidden sm:inline">{authUser ? 'Save Cloud' : 'Save Project'}</span>
-            <span className="sm:hidden">Save</span>
+            <span className="hidden 2xl:inline">{authUser ? 'Save Cloud' : 'Save Project'}</span>
+            <span className="2xl:hidden">Save</span>
           </button>
           {authUser ? (
             <div className="flex items-center gap-1 pl-1 border-l border-slate-200 shrink-0">
@@ -1002,25 +1105,35 @@ export default function App() {
               <span className="hidden sm:inline">{authLoading ? 'Signing in...' : 'Sign In'}</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileRightOpen((v) => !v);
-              setMobileLeftOpen(false);
-            }}
-            aria-label="Toggle properties inspector"
-            className={`lg:hidden px-2 py-1.5 rounded border text-xs font-medium whitespace-nowrap shrink-0 ${
-              mobileRightOpen
-                ? 'bg-blue-50 border-blue-300 text-blue-700'
-                : 'border-slate-200 text-slate-700 bg-white'
-            }`}
-          >
-            {mobileRightOpen ? 'Close' : 'Edit'}
-          </button>
+          {viewMode !== 'game' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileRightOpen((v) => !v);
+                setMobileLeftOpen(false);
+              }}
+              aria-label="Toggle properties inspector"
+              className={`lg:hidden px-2 py-1.5 rounded border text-xs font-medium whitespace-nowrap shrink-0 ${
+                mobileRightOpen
+                  ? 'bg-blue-50 border-blue-300 text-blue-700'
+                  : 'border-slate-200 text-slate-700 bg-white'
+              }`}
+            >
+              {mobileRightOpen ? 'Close' : 'Edit'}
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Main 3-Column Engineering Workspace */}
+      {/* Full-bleed City Game Mode OR 3-Column Engineering Workspace */}
+      {viewMode === 'game' ? (
+        <div className="flex-1 min-h-0 relative overflow-hidden">
+          <CityGameViewport
+            onExitToBim={() => setViewMode('3d')}
+            onOpenPlotInBim={handleOpenPlotInBim}
+          />
+        </div>
+      ) : (
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
         {(mobileLeftOpen || mobileRightOpen) && (
           <div
@@ -1349,6 +1462,18 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  setStudioTab('custom_builder');
+                  setStudioOpen(true);
+                  setMobileToolsOpen(false);
+                }}
+                className="flex items-center gap-1 px-2 py-1 text-xs font-medium border border-indigo-200 bg-indigo-50 text-indigo-800 rounded"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-indigo-600" />
+                Build My Own
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   setStudioTab('sketcher');
                   setStudioOpen(true);
                   setMobileToolsOpen(false);
@@ -1467,13 +1592,15 @@ export default function App() {
                 constructionPlan={constructionPlan}
                 simPlaying={simPlaying}
                 simSpeed={simSpeed}
+                simLoop={simLoop}
+                onToggleSimLoop={() => setSimLoop((v) => !v)}
                 onChangeSimSpeed={setSimSpeed}
                 onChangeSimProgress={(v) => {
                   setSimPlaying(false);
                   setSimProgress(v);
                 }}
                 onToggleSimPlay={() => {
-                  if (simProgress >= 100) setSimProgress(5);
+                  if (simProgress >= 100) setSimProgress(1);
                   setSimPlaying((p) => !p);
                 }}
                 xrayWalls={xrayWalls}
@@ -1536,21 +1663,35 @@ export default function App() {
             }}
             simPlaying={simPlaying}
             onToggleSimPlay={() => {
-              if (simProgress >= 100) setSimProgress(5);
+              if (simProgress >= 100) setSimProgress(1);
               setSimPlaying((p) => !p);
             }}
             simSpeed={simSpeed}
             onChangeSimSpeed={setSimSpeed}
+            simLoop={simLoop}
+            onToggleSimLoop={() => setSimLoop((v) => !v)}
             onExportJson={() => exportProjectJson(project)}
             onExportIfc={() => exportIfc(project)}
             onExportDxf={() => exportDxf(project, active2DFloor)}
             onExportExcel={() =>
-              exportExcelWorkbook(project, quantities, bbs, boq, clashes, constructionPlan)
+              exportExcelWorkbook(project, quantities, bbs, boq, clashes, constructionPlan, unitSystem)
             }
-            onExportPdf={() => exportPdfReport(project, quantities, boq, bbs)}
+            onExportPdf={() =>
+              exportPdfReport(project, quantities, boq, bbs, clashes, constructionPlan, unitSystem)
+            }
             onExportGlb={() => viewportRef.current?.exportGlb()}
             onApplyAiProposal={handleApplyAiProposal}
             onUpdatePackageTiers={handleUpdatePackageTiers}
+            mepStructureView={mepStructureView}
+            onToggleMepStructureView={(val) =>
+              setMepStructureView((v) => (typeof val === 'boolean' ? val : !v))
+            }
+            onFocusConcealedElement={(bimId, pos) => {
+              setViewMode('3d');
+              setMepStructureView(true);
+              setSelectedId(bimId);
+              viewportRef.current?.focusPoint(pos);
+            }}
           />
         </main>
 
@@ -1582,6 +1723,7 @@ export default function App() {
           />
         </div>
       </div>
+      )}
 
       <BuildingStudioModal
         open={studioOpen}
@@ -1595,6 +1737,7 @@ export default function App() {
         onApplyPaintOnly={handleApplyPaintOnly}
         onRegenerate={handleRegenerateProject}
       />
+      <OfflineIndicator />
     </div>
   );
 }

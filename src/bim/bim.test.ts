@@ -5,10 +5,21 @@ import { BUILDING_MODEL_PRESETS, buildSpecFromPreset } from './presets';
 import { extractBBS, extractBOQ, extractQuantities } from './quantities';
 import { extractConstructionPlan } from './constructionPlan';
 import { detectClashes } from './clashDetection';
-import { buildExcelWorkbook, generateDxfString, generateIfcString } from './exporters';
+import { buildExcelWorkbook, buildPdfReportDoc, generateDxfString, generateIfcString } from './exporters';
+import { extractDetailedBreakdown, extractStructuralGrid } from './drawingAndTakeoff';
 import { buildFloorColliders, buildRoomWaypoints, resolveWalkCollision } from './walkthrough';
 import { createDefaultIndustrialCampus } from './industrialCampus';
-import { supportsPackageTiers, type BuildingType } from './types';
+import {
+  buildSpecFromCustomProgram,
+  createCustomProgramPreset,
+  solveCustomBuildingProgram,
+} from './customBuildingBuilder';
+import {
+  extractConcealedAndMepRows,
+  filterConcealedMepRows,
+  getUniqueMaterialGroups,
+} from './concealedInspector';
+import { supportsPackageTiers, type BuildingType, type ProjectSpec } from './types';
 
 test('parametric generator creates multi-discipline BIM elements from empty plot spec', () => {
   const spec = getDefaultProjectSpec();
@@ -563,11 +574,19 @@ test('multi-bathroom houses and walkthrough waypoints always have strictly uniqu
 });
 
 import {
+  SIMULATION_MILESTONES,
+  advanceSimulationProgress,
   buildActiveSiteCrew,
+  getActiveMilestoneIndex,
+  getActivePouringColumnElements,
+  getActivePouringSlabElements,
   getActiveSimulationStage,
   getShiftPhase,
+  getSimultaneousBuildingStates,
   getSiteStations,
+  getSlabSubPhaseStatus,
   getStageElementsChronological,
+  getSteppedMilestoneProgress,
   getWeatherForDay,
 } from './siteSimulation';
 
@@ -1298,6 +1317,665 @@ test('PEB framing & BOQ across all industries, GF back doors, Hospital Canteen &
     }
   }
 });
+
+test('corridors are explicitly generated on 1F and 2F across residential, villa, apartment, commercial, office, hospital and industrial buildings with zero clashes', () => {
+  const allTypes: BuildingType[] = [
+    'Residential House',
+    'Modern Villa',
+    'Apartment Block',
+    'Commercial Complex',
+    'Office Building',
+    'Hospital',
+    'Industrial Facility',
+  ];
+
+  for (const bt of allTypes) {
+    const base = getDefaultProjectSpec(bt);
+    const spec3F = {
+      ...base,
+      floorsCount: 3,
+      floorConfigs: createDefaultFloorConfigs(3, bt),
+    };
+    const proj = generateProjectFromSpec(spec3F);
+    const f1Corr = proj.rooms.find(
+      (r) => r.floorLevel === 1 && r.name.toLowerCase().includes('corridor')
+    );
+    const f2Corr = proj.rooms.find(
+      (r) => r.floorLevel === 2 && r.name.toLowerCase().includes('corridor')
+    );
+    assert.ok(f1Corr, `${bt}: Expected explicit 1F corridor room`);
+    assert.ok(f2Corr, `${bt}: Expected explicit 2F corridor room`);
+
+    const clashes = detectClashes(proj.elements);
+    assert.equal(
+      clashes.length,
+      0,
+      `${bt} (3F with 1F/2F corridors) expected 0 clashes, got: ${clashes.map((c) => `${c.elementAName} x ${c.elementBName}`).join('; ')}`
+    );
+  }
+
+  // Residential F1/F2 study desk must sit strictly outside corridor volume and toggling off corridor works
+  const houseSpec = {
+    ...getDefaultProjectSpec('Residential House'),
+    floorsCount: 3,
+    floorConfigs: createDefaultFloorConfigs(3, 'Residential House'),
+  };
+  const houseProj = generateProjectFromSpec(houseSpec);
+  const f1Corr = houseProj.rooms.find((r) => r.floorLevel === 1 && r.id === 'RM-F1-CORR')!;
+  const f1Desk = houseProj.elements.find((e) => e.floorLevel === 1 && e.category === 'study_desk')!;
+  assert.ok(f1Corr && f1Desk);
+  const deskInsideCorr =
+    Math.abs(f1Desk.position[0] - f1Corr.x) < f1Corr.width / 2 &&
+    Math.abs(f1Desk.position[2] - f1Corr.z) < f1Corr.depth / 2;
+  assert.equal(deskInsideCorr, false, 'F1 study desk must not collide inside 1F Corridor Passage');
+
+  const noCorrSpec = {
+    ...houseSpec,
+    floorConfigs: houseSpec.floorConfigs.map((fc) => ({ ...fc, hasCorridor: false })),
+  };
+  const noCorrProj = generateProjectFromSpec(noCorrSpec);
+  assert.equal(
+    noCorrProj.rooms.some((r) => r.floorLevel === 1 && r.id === 'RM-F1-CORR'),
+    false,
+    'Disabling hasCorridor removes 1F corridor passage cleanly'
+  );
+});
+
+test('custom modular building builder ("Create My Own Building") solves non-overlapping GF/1F/2F corridors, aligned stairs, and builds 0-clash BIM + BOQ', () => {
+  const baseSpec = getDefaultProjectSpec('Modern Villa');
+  const archetypes = ['house_corridors', 'mixed_use', 'clinic_ward', 'blank_shell'] as const;
+
+  for (const arch of archetypes) {
+    const program = createCustomProgramPreset(arch, baseSpec.plotWidthM, baseSpec.plotLengthM);
+    const plans = solveCustomBuildingProgram(program);
+    assert.ok(plans.length >= 3, `${arch}: expected at least 3 floors (GF, 1F, 2F)`);
+
+    // 1F & 2F corridors must exist
+    for (const fIdx of [1, 2]) {
+      const hasCorr = plans[fIdx].rooms.some((r) => r.kind === 'corridor');
+      assert.ok(hasCorr, `${arch}: expected corridor on floor ${fIdx}`);
+    }
+
+    // No two interior rooms on the same floor overlap
+    for (const pl of plans) {
+      const interior = pl.rooms.filter((r) => r.kind !== 'balcony' && r.kind !== 'garden');
+      for (let i = 0; i < interior.length; i++) {
+        for (let j = i + 1; j < interior.length; j++) {
+          const a = interior[i];
+          const b = interior[j];
+          const overlapX = Math.abs(a.x - b.x) < (a.width + b.width) / 2 - 0.05;
+          const overlapZ = Math.abs(a.z - b.z) < (a.depth + b.depth) / 2 - 0.05;
+          assert.equal(
+            overlapX && overlapZ,
+            false,
+            `${arch} F${pl.floorLevel}: "${a.label}" overlaps "${b.label}"`
+          );
+        }
+      }
+    }
+
+    // Staircases vertically aligned across GF, 1F, 2F
+    const stairGf = plans[0].rooms.find((r) => r.kind === 'staircase')!;
+    const stair1f = plans[1].rooms.find((r) => r.kind === 'staircase')!;
+    const stair2f = plans[2].rooms.find((r) => r.kind === 'staircase')!;
+    assert.ok(stairGf && stair1f && stair2f);
+    assert.equal(stairGf.x, stair1f.x);
+    assert.equal(stairGf.z, stair1f.z);
+    assert.equal(stairGf.x, stair2f.x);
+    assert.equal(stairGf.z, stair2f.z);
+
+    // Full 3D BIM generation + clash check + BOQ extraction
+    const builtSpec = buildSpecFromCustomProgram(baseSpec, program);
+    const proj = generateProjectFromSpec(builtSpec);
+    assert.ok(proj.elements.length > 70, `${arch}: expected rich 3D BIM element count`);
+    assert.ok(
+      proj.elements.some((e) => e.floorLevel === 1 && e.category === 'tube_light' && e.roomLabel?.toLowerCase().includes('corridor')),
+      `${arch}: expected LED tube lighting inside 1F corridor`
+    );
+    const clashes = detectClashes(proj.elements);
+    assert.equal(
+      clashes.length,
+      0,
+      `${arch}: expected 0 clashes, got: ${clashes.map((c) => `${c.elementAName} x ${c.elementBName}`).join('; ')}`
+    );
+    const qty = extractQuantities(proj, 'metric');
+    const boq = extractBOQ(proj, qty);
+    assert.ok(boq.length >= 15, `${arch}: expected complete BOQ extraction`);
+  }
+});
+
+test('shuttering, slab concrete pouring, and scaffolding works appear in quantities, BOQ, plan buckets, and 4D slab pouring simulation', () => {
+  const spec2F = getDefaultProjectSpec('Residential House');
+  const proj2F = generateProjectFromSpec({ ...spec2F, floorsCount: 2 });
+  const q2F = extractQuantities(proj2F, 'metric');
+  const boq2F = extractBOQ(proj2F, q2F);
+  const bbs2F = extractBBS(proj2F);
+  const plan2F = extractConstructionPlan(proj2F, q2F, bbs2F, boq2F);
+
+  for (const id of ['Q-FRM', 'Q-SLB-PR', 'Q-SCF']) {
+    const qtyRow = q2F.find((q) => q.id === id);
+    assert.ok(qtyRow && qtyRow.metricQty > 10, `Expected non-zero metric quantity for ${id}`);
+  }
+
+  const boqFrm = boq2F.find((b) => b.description.includes('Shuttering & Formwork'));
+  const boqPour = boq2F.find((b) => b.description.includes('Slab Concrete Pouring'));
+  const boqScaf = boq2F.find((b) => b.description.includes('MS Cuplock Scaffolding'));
+  assert.ok(boqFrm && boqFrm.amountInr > 0, 'Expected Centering & Shuttering BOQ line item');
+  assert.ok(boqPour && boqPour.amountInr > 0, 'Expected Slab Concrete Pouring BOQ line item');
+  assert.ok(boqScaf && boqScaf.amountInr > 0, 'Expected External MS Cuplock Scaffolding BOQ line item');
+
+  for (const row of [boqFrm, boqPour, boqScaf]) {
+    assert.equal(row.materialAmountInr + row.labourAmountInr, row.amountInr);
+  }
+
+  // Increasing floorsCount to 4 must significantly increase shuttering, slab pouring & scaffolding quantities
+  const proj4F = generateProjectFromSpec({ ...spec2F, floorsCount: 4 });
+  const q4F = extractQuantities(proj4F, 'metric');
+  assert.ok(
+    q4F.find((q) => q.id === 'Q-FRM')!.metricQty > q2F.find((q) => q.id === 'Q-FRM')!.metricQty * 1.5,
+    'Formwork/shuttering area must scale with additional floors'
+  );
+  assert.ok(
+    q4F.find((q) => q.id === 'Q-SLB-PR')!.metricQty > q2F.find((q) => q.id === 'Q-SLB-PR')!.metricQty * 1.3,
+    'Slab concrete pouring area must scale with additional floors'
+  );
+  assert.ok(
+    q4F.find((q) => q.id === 'Q-SCF')!.metricQty > q2F.find((q) => q.id === 'Q-SCF')!.metricQty * 1.5,
+    'Scaffolding staging area must scale with building height'
+  );
+
+  // Plan stage cost parity with BOQ sum
+  const stageTotal = plan2F.stages.reduce((s, st) => s + st.totalCostInr, 0);
+  const boqSum = boq2F.reduce((s, row) => s + row.amountInr, 0);
+  assert.equal(stageTotal, plan2F.totalProjectCostInr, 'Construction plan stages sum must match totalProjectCostInr');
+  assert.ok(plan2F.totalProjectCostInr >= boqSum, 'Construction plan totalProjectCostInr must include BOQ shuttering, pouring & scaffolding costs');
+
+  // 4D Simulation Stage 3 & Stage 4 active pouring slabs and slab-top crew positioning
+  const stage3Slabs = getActivePouringSlabElements(proj2F, 3);
+  const stage4Slabs = getActivePouringSlabElements(proj2F, 4);
+  assert.ok(stage3Slabs.some((s) => s.floorLevel === 1), 'Stage 3 should target Floor 1 slab centering & pouring');
+  assert.ok(stage4Slabs.some((s) => s.floorLevel === 99), 'Stage 4 should target upper/terrace roof slab pouring');
+
+  const crew4 = buildActiveSiteCrew(proj2F, plan2F, 4);
+  const pourWorkers = crew4.filter((w) => w.action === 'concrete_pouring');
+  const formWorkers = crew4.filter((w) => w.action === 'carpentry_formwork');
+  assert.ok(pourWorkers.length >= 1, 'Stage 4 must include concrete pouring masons');
+  assert.ok(formWorkers.length >= 1, 'Stage 4 must include shuttering & prop carpenters');
+  const roofSlab = stage4Slabs.find((s) => s.floorLevel === 99)!;
+  assert.ok(
+    pourWorkers.some((w) => w.workPos[1] >= roofSlab.position[1]),
+    'Stage 4 slab concrete pouring workers must stand on top of the active pouring slab'
+  );
+});
+
+test('exterior trees maintain full canopy clearance from bathrooms, rooms, and enclosed slabs across plot sizes', () => {
+  const specs: ProjectSpec[] = [
+    getDefaultProjectSpec('Residential House'),
+    { ...getDefaultProjectSpec('Residential House'), plotWidthM: 9.0, plotLengthM: 12.0 },
+    getDefaultProjectSpec('Apartment Block'),
+    getDefaultProjectSpec('Commercial Complex'),
+    getDefaultProjectSpec('Hospital'),
+    getDefaultProjectSpec('Industrial Facility'),
+  ];
+
+  for (const spec of specs) {
+    const proj = generateProjectFromSpec(spec);
+    const trees = proj.elements.filter(
+      (e) => e.category === 'tree' && !e.name.includes('Ornamental Palm')
+    );
+    assert.ok(trees.length >= 4, `${spec.buildingType}: expected exterior trees`);
+
+    const blockZones = [
+      ...proj.rooms.map((rm) => ({
+        label: rm.name,
+        minX: rm.x - rm.width / 2,
+        maxX: rm.x + rm.width / 2,
+        minZ: rm.z - rm.depth / 2,
+        maxZ: rm.z + rm.depth / 2,
+      })),
+      ...proj.elements
+        .filter((e) => e.category === 'slab' || e.category === 'wall')
+        .map((e) => ({
+          label: e.name,
+          minX: e.position[0] - e.dimensions[0] / 2,
+          maxX: e.position[0] + e.dimensions[0] / 2,
+          minZ: e.position[2] - e.dimensions[2] / 2,
+          maxZ: e.position[2] + e.dimensions[2] / 2,
+        })),
+    ];
+
+    for (const tr of trees) {
+      const canopyR = tr.dimensions[0] * 0.54;
+      for (const bz of blockZones) {
+        const overlaps =
+          tr.position[0] + canopyR > bz.minX &&
+          tr.position[0] - canopyR < bz.maxX &&
+          tr.position[2] + canopyR > bz.minZ &&
+          tr.position[2] - canopyR < bz.maxZ;
+        assert.equal(
+          overlaps,
+          false,
+          `${spec.buildingType} (${spec.plotWidthM}x${spec.plotLengthM}): Tree "${tr.name}" canopy overlaps "${bz.label}"`
+        );
+      }
+    }
+  }
+});
+
+test('4D simulation milestone markers cover shuttering, pouring, and curing phases with smooth looping and stepping', () => {
+  const s3Shut = getSlabSubPhaseStatus(28);
+  assert.equal(s3Shut.activeStage, 3);
+  assert.equal(s3Shut.subPhase, 'shuttering');
+
+  const s3Pour = getSlabSubPhaseStatus(34);
+  assert.equal(s3Pour.activeStage, 3);
+  assert.equal(s3Pour.subPhase, 'pouring');
+
+  const s3Cure = getSlabSubPhaseStatus(39);
+  assert.equal(s3Cure.activeStage, 3);
+  assert.equal(s3Cure.subPhase, 'curing');
+
+  const s4Shut = getSlabSubPhaseStatus(43);
+  assert.equal(s4Shut.activeStage, 4);
+  assert.equal(s4Shut.subPhase, 'shuttering');
+
+  const s4Pour = getSlabSubPhaseStatus(49);
+  assert.equal(s4Pour.activeStage, 4);
+  assert.equal(s4Pour.subPhase, 'pouring');
+
+  const s4Cure = getSlabSubPhaseStatus(54);
+  assert.equal(s4Cure.activeStage, 4);
+  assert.equal(s4Cure.subPhase, 'curing');
+
+  // Verify milestones strictly increase and include all 3 sub-phases for 1F and Roof
+  for (let i = 1; i < SIMULATION_MILESTONES.length; i++) {
+    assert.ok(SIMULATION_MILESTONES[i].progress > SIMULATION_MILESTONES[i - 1].progress);
+  }
+  assert.ok(SIMULATION_MILESTONES.some((m) => m.subPhase === 'shuttering'));
+  assert.ok(SIMULATION_MILESTONES.some((m) => m.subPhase === 'pouring'));
+  assert.ok(SIMULATION_MILESTONES.some((m) => m.subPhase === 'curing'));
+
+  // Stepping forward/backward and wrapping when loop=true
+  assert.equal(getActiveMilestoneIndex(34), 3);
+  assert.equal(getSteppedMilestoneProgress(34, 'next', true), 39);
+  assert.equal(getSteppedMilestoneProgress(34, 'prev', true), 28);
+  assert.equal(getSteppedMilestoneProgress(100, 'next', true), SIMULATION_MILESTONES[0].progress);
+  assert.equal(getSteppedMilestoneProgress(100, 'next', false), 100);
+
+  // Smooth loop advancement
+  const loopWrap = advanceSimulationProgress(99.5, 0.5, 5, true);
+  assert.equal(loopWrap.shouldContinue, true);
+  assert.equal(loopWrap.wrapped, true);
+  assert.ok(loopWrap.progress >= 1 && loopWrap.progress < 15);
+
+  const stopAtEnd = advanceSimulationProgress(99.5, 0.5, 5, false);
+  assert.equal(stopAtEnd.shouldContinue, false);
+  assert.equal(stopAtEnd.progress, 100);
+});
+
+test('column shuttering, rebar, and concreting appear as dedicated BOQ & plan items and target Stage 3/4 columns', () => {
+  const baseSpec = getDefaultProjectSpec('Residential House');
+  const program = createCustomProgramPreset('house_corridors', baseSpec.plotWidthM, baseSpec.plotLengthM);
+  program.projectName = 'Bespoke G+2 Column & MEP Residence';
+  const customSpec = buildSpecFromCustomProgram(baseSpec, program);
+  const customProj = generateProjectFromSpec(customSpec);
+
+  // Concealed structural columns and MEP conduits must exist for MEP & Structure toggle inspection
+  assert.ok(
+    customProj.elements.some((e) => e.concealed && e.category === 'column'),
+    'Custom project must contain concealed structural columns for MEP & Structure view'
+  );
+  assert.ok(
+    customProj.elements.some((e) => e.concealed && (e.discipline === 'Plumbing' || e.discipline === 'Electrical')),
+    'Custom project must contain concealed in-wall MEP pipes/conduits for MEP & Structure view'
+  );
+
+  const q2F = extractQuantities(customProj, 'metric');
+  const boq2F = extractBOQ(customProj, q2F);
+  const bbs2F = extractBBS(customProj);
+  const plan2F = extractConstructionPlan(customProj, q2F, bbs2F, boq2F);
+
+  for (const id of ['Q-COL', 'Q-COL-FRM', 'Q-COL-PR', 'Q-COL-STL']) {
+    const qtyRow = q2F.find((q) => q.id === id);
+    assert.ok(qtyRow && qtyRow.metricQty > 0, `Expected non-zero metric quantity for ${id}`);
+  }
+
+  const colShutterBoq = boq2F.find((b) => b.description.includes('Column Shuttering'));
+  const colRebarBoq = boq2F.find((b) => b.description.includes('Column') && b.description.includes('TMT Reinforcement'));
+  const colPourBoq = boq2F.find((b) => b.description.includes('Column Concreting'));
+  assert.ok(colShutterBoq && colShutterBoq.amountInr > 0, 'Expected Column Shuttering BOQ line item');
+  assert.ok(colRebarBoq && colRebarBoq.amountInr > 0, 'Expected Column TMT Reinforcement BOQ line item');
+  assert.ok(colPourBoq && colPourBoq.amountInr > 0, 'Expected Column Concreting BOQ line item');
+
+  // Verify material+labour parity and zero double-counting vs plan total
+  for (const row of [colShutterBoq, colRebarBoq, colPourBoq]) {
+    assert.equal(row.materialAmountInr + row.labourAmountInr, row.amountInr);
+  }
+  assert.equal(
+    plan2F.stages.reduce((s, st) => s + st.totalCostInr, 0),
+    plan2F.totalProjectCostInr
+  );
+
+  // Verify 4D column targets for Stage 3 (GF columns) and Stage 4 (upper floor columns)
+  const stage3Cols = getActivePouringColumnElements(customProj, 3);
+  const stage4Cols = getActivePouringColumnElements(customProj, 4);
+  assert.ok(stage3Cols.length >= 4 && stage3Cols.every((c) => c.floorLevel === 0), 'Stage 3 must target GF columns');
+  assert.ok(stage4Cols.length >= 4 && stage4Cols.every((c) => c.floorLevel >= 1), 'Stage 4 must target upper floor columns');
+
+  // Scaling check: 4 floors must have higher column shuttering, rebar & pouring quantities than 2 floors
+  const proj4F = generateProjectFromSpec({ ...baseSpec, floorsCount: 4 });
+  const proj2F = generateProjectFromSpec({ ...baseSpec, floorsCount: 2 });
+  const q4F = extractQuantities(proj4F, 'metric');
+  const qBase2F = extractQuantities(proj2F, 'metric');
+  for (const id of ['Q-COL-FRM', 'Q-COL-PR', 'Q-COL-STL']) {
+    assert.ok(
+      q4F.find((q) => q.id === id)!.metricQty > qBase2F.find((q) => q.id === id)!.metricQty * 1.6,
+      `${id} must scale with additional floors`
+    );
+  }
+});
+
+test('concealed MEP, structural & pipe junction inspector extracts rows and filters by material specification', () => {
+  const proj = generateProjectFromSpec(getDefaultProjectSpec('Residential House'));
+  const rows = extractConcealedAndMepRows(proj);
+  assert.ok(rows.length > 20, 'Expected rich concealed structural, MEP, and pipe junction rows');
+
+  const structRows = rows.filter((r) => r.kind === 'structural_concealed');
+  const conduitRows = rows.filter((r) => r.kind === 'mep_conduit');
+  const pipeRows = rows.filter((r) => r.kind === 'pipe_run');
+  const junctionRows = rows.filter((r) => r.kind === 'pipe_junction');
+
+  assert.ok(structRows.some((r) => r.concealedInWall), 'Expected concealed in-wall structural columns');
+  assert.ok(conduitRows.length >= 2, 'Expected FRLS PVC conduit loops & DB panel rows');
+  assert.ok(pipeRows.length >= 2, 'Expected CPVC/SWR pipe run rows');
+  assert.ok(junctionRows.length >= 4, 'Expected extracted 3D pipe/conduit elbow & tee junctions');
+
+  for (const j of junctionRows) {
+    assert.ok(j.junctionType && j.junctionType.length > 0, 'Junction must specify fitting type');
+    assert.ok(j.specification.length > 5, 'Junction must include material specification');
+    assert.ok(Number.isFinite(j.elevationM));
+    assert.equal(j.position.length, 3);
+  }
+
+  const matGroups = getUniqueMaterialGroups(rows);
+  assert.ok(matGroups.some((m) => m.includes('CPVC')), 'Expected CPVC material specification group');
+  assert.ok(matGroups.some((m) => m.includes('FRLS')), 'Expected FRLS PVC material specification group');
+  assert.ok(matGroups.some((m) => m.includes('RCC')), 'Expected RCC Concrete material specification group');
+
+  const cpvcJunctions = filterConcealedMepRows(rows, {
+    kind: 'pipe_junction',
+    floorLevel: 'all',
+    materialGroup: 'CPVC SDR-11 Brass/Solvent Fittings',
+    concealedOnly: true,
+    search: '',
+  });
+  assert.ok(cpvcJunctions.length >= 1, 'Expected filtered concealed CPVC pipe junctions');
+  assert.ok(
+    cpvcJunctions.every((r) => r.kind === 'pipe_junction' && r.concealedInWall && r.materialGroup.includes('CPVC')),
+    'All filtered rows must strictly satisfy kind, concealedOnly & materialGroup criteria'
+  );
+
+  const searchRes = filterConcealedMepRows(rows, {
+    kind: 'all',
+    floorLevel: 'all',
+    materialGroup: 'all',
+    concealedOnly: false,
+    search: 'frls',
+  });
+  assert.ok(searchRes.length >= 2 && searchRes.every((r) => `${r.name} ${r.material} ${r.materialGroup} ${r.specification}`.toLowerCase().includes('frls')));
+});
+
+test('wall shelves (wall_shelf) generate across Home, Hospital, Industrial, Office & Custom buildings with Q-SHF BOQ & zero clashes', () => {
+  const buildingTypes: BuildingType[] = [
+    'Residential House',
+    'Hospital',
+    'Industrial Facility',
+    'Office Building',
+  ];
+
+  for (const bt of buildingTypes) {
+    const proj = generateProjectFromSpec(getDefaultProjectSpec(bt));
+    const shelves = proj.elements.filter((e) => e.category === 'wall_shelf');
+    assert.ok(shelves.length >= 2, `${bt} must contain >= 2 wall_shelf elements (found ${shelves.length})`);
+
+    const qty = extractQuantities(proj, 'metric');
+    const qShf = qty.find((q) => q.id === 'Q-SHF');
+    assert.ok(qShf && qShf.metricQty === shelves.length, `${bt} Q-SHF metricQty must match wall_shelf count`);
+
+    const boq = extractBOQ(proj, qty);
+    const boqShf = boq.find((b) => b.description.includes('Wall-Mounted'));
+    assert.ok(boqShf && boqShf.amountInr > 0, `${bt} BOQ must include priced Q-SHF Wall-Mounted Shelves line item`);
+
+    const plan = extractConstructionPlan(proj, qty, extractBBS(proj), boq);
+    assert.equal(
+      plan.stages.reduce((s, st) => s + st.totalCostInr, 0),
+      plan.totalProjectCostInr,
+      `${bt} stage costs must sum exactly to totalProjectCostInr`
+    );
+
+    const clashes = detectClashes(proj.elements);
+    assert.equal(clashes.length, 0, `${bt} with wall shelves must maintain 0 structural/MEP clashes`);
+  }
+
+  // Also verify custom floor plan with bedroom, kitchen & ward spawns wall_shelf elements
+  const baseSpec = getDefaultProjectSpec('Hospital');
+  const customProg = createCustomProgramPreset('clinic_ward', baseSpec.plotWidthM, baseSpec.plotLengthM);
+  const customSpec = buildSpecFromCustomProgram(baseSpec, customProg);
+  const customProj = generateProjectFromSpec(customSpec);
+  assert.ok(
+    customProj.elements.filter((e) => e.category === 'wall_shelf').length >= 2,
+    'Custom Hospital program must include wall-mounted medical & doctor shelves'
+  );
+  assert.equal(detectClashes(customProj.elements).length, 0);
+});
+
+test('2D CAD grid/opening size engine & 100% floor/grid/ext-int/room Excel, PDF, DXF exports cover Residential, Hospital & Industrial buildings', () => {
+  const buildingTypes: BuildingType[] = ['Residential House', 'Hospital', 'Industrial Facility'];
+
+  for (const bt of buildingTypes) {
+    const project = generateProjectFromSpec(getDefaultProjectSpec(bt));
+    const quantities = extractQuantities(project, 'metric');
+    const bbs = extractBBS(project);
+    const boq = extractBOQ(project, quantities);
+    const clashes = detectClashes(project.elements);
+    const plan = extractConstructionPlan(project, quantities, bbs, boq);
+
+    // 1. Structural grid axes & bays
+    const grid = extractStructuralGrid(project);
+    assert.ok(grid.xLines.length >= 2, `${bt}: expected >= 2 X structural grid axes`);
+    assert.ok(grid.zLines.length >= 2, `${bt}: expected >= 2 Z structural grid axes`);
+    assert.ok(grid.xLines.every((ax) => /^[A-Z]+$/.test(ax.label)), `${bt}: X axes must use letter labels`);
+    assert.ok(grid.zLines.every((az) => /^\d+$/.test(az.label)), `${bt}: Z axes must use numeric labels`);
+
+    // 2. Full floor-wise, grid-wise, external/internal, room-wise, ceiling/MEP & opening sizes breakdown
+    const breakdown = extractDetailedBreakdown(project, 'metric', bbs);
+    assert.ok(
+      breakdown.floorWise.length >= project.spec.floorsCount + 1,
+      `${bt}: floor-wise breakdown must include Foundation plus all building floors`
+    );
+    assert.equal(
+      breakdown.gridWise.length,
+      grid.xLines.length * grid.zLines.length,
+      `${bt}: grid-wise breakdown must cover every A1..Xn structural grid node`
+    );
+    assert.ok(
+      breakdown.externalInternal.some((r) => r.zone === 'External') &&
+        breakdown.externalInternal.some((r) => r.zone === 'Internal'),
+      `${bt}: external vs internal breakdown must distinguish External and Internal scope`
+    );
+    assert.equal(
+      breakdown.roomWise.length,
+      project.rooms.length,
+      `${bt}: room-wise schedule must cover 100% of model rooms`
+    );
+    assert.ok(
+      breakdown.openings.length >= 4 &&
+        breakdown.openings.every((o) => o.widthM > 0 && o.heightM > 0 && o.mark.length > 0 && o.sizeTag.includes('×')),
+      `${bt}: every door/window opening must include mark and real physical WxH size`
+    );
+    assert.ok(breakdown.ceilingMep.length >= project.spec.floorsCount, `${bt}: ceiling & MEP schedule must cover all floors`);
+
+    // 3. 100% Excel workbook worksheets & 100% Element Ledger row parity
+    const wb = buildExcelWorkbook(project, quantities, bbs, boq, clashes, plan, 'metric');
+    const requiredSheets = [
+      'Project & Summary',
+      'BOQ & Cost',
+      'Qty - Floor Wise',
+      'Qty - Grid Wise',
+      'Qty - Ext vs Internal',
+      'Room Wise Schedule',
+      'Door_Window_Sched',
+      'Ceiling & MEP Sched',
+      'Concealed & Junctions',
+      'Construction Sequence',
+      'Labour & Crew',
+      'Material Schedule',
+      'Upgrade Suggestions',
+      'Quantities',
+      'BBS Steel',
+      'Clash Report',
+      '100% Element Ledger',
+    ];
+    for (const sheet of requiredSheets) {
+      assert.ok(wb.SheetNames.includes(sheet), `${bt}: Excel workbook missing sheet "${sheet}"`);
+    }
+
+    const ledgerSheet = wb.Sheets['100% Element Ledger'];
+    assert.ok(ledgerSheet && ledgerSheet['!ref'], `${bt}: 100% Element Ledger sheet must not be empty`);
+    // Sheet rows include header row + 1 row per BIM element
+    const refMatch = /A1:[A-Z]+(\d+)/.exec(ledgerSheet['!ref']!);
+    assert.ok(refMatch, 'Expected valid !ref range in 100% Element Ledger');
+    assert.equal(
+      Number(refMatch![1]) - 1,
+      project.elements.length,
+      `${bt}: 100% Element Ledger must export every single BIM element (${project.elements.length})`
+    );
+
+    // 4. Multi-page PDF dossier includes Floor Plans, Structure, Ceiling, 4-Side Elevations, Stair & full schedules
+    const pdfDoc = buildPdfReportDoc(project, quantities, boq, bbs, clashes, plan, 'metric');
+    assert.ok(
+      pdfDoc.getNumberOfPages() >= 5 + project.spec.floorsCount,
+      `${bt}: expected full multi-page PDF engineering dossier (got ${pdfDoc.getNumberOfPages()} pages)`
+    );
+
+    // 5. DXF export contains structural grid layer & door/window size text
+    const dxf = generateDxfString(project, 0);
+    assert.ok(dxf.includes('S-GRID'), `${bt}: DXF must export structural grid axes on S-GRID layer`);
+    assert.ok(dxf.includes('A-ANNO') && (dxf.includes('D1 (') || dxf.includes('W1 (') || dxf.includes('RS1 (')), `${bt}: DXF must export door & window size annotations`);
+  }
+});
+
+test('corridors are clash-free with real mezzanine gallery slabs in Industrial and clean clearances across all building presets', () => {
+  const allTypes: BuildingType[] = [
+    'Residential House',
+    'Modern Villa',
+    'Commercial Complex',
+    'Apartment Block',
+    'Hospital',
+    'Industrial Facility',
+    'Office Building',
+  ];
+
+  for (const bt of allTypes) {
+    const spec = getDefaultProjectSpec(bt);
+    const project = generateProjectFromSpec(spec);
+    const clashes = detectClashes(project.elements);
+    assert.equal(clashes.length, 0, `${bt}: expected 0 clashes after corridor corrections (got ${clashes.length})`);
+  }
+
+  // Industrial 1F/2F corridors must include mezzanine gallery walkway slabs & guardrails
+  const indProj = generateProjectFromSpec(getDefaultProjectSpec('Industrial Facility'));
+  const gallerySlabs = indProj.elements.filter(
+    (e) => e.category === 'slab' && e.name.includes('Mezzanine Gallery Walkway Slab')
+  );
+  const galleryRails = indProj.elements.filter(
+    (e) => e.category === 'balcony' && e.name.includes('Gallery Safety Guardrail')
+  );
+  assert.ok(gallerySlabs.length >= 1, 'Industrial Facility must generate 1F/2F Mezzanine Gallery Walkway Slabs');
+  assert.ok(galleryRails.length >= 1, 'Industrial Facility must generate Gallery Safety Guardrails along open corridor bays');
+
+  // Narrow Residential / Apartment Block must keep safe upper-floor corridor width (>= 0.95m)
+  const narrowAptSpec: ProjectSpec = {
+    ...getDefaultProjectSpec('Apartment Block'),
+    plotWidthM: 10.5,
+    plotLengthM: 12.0,
+    floorsCount: 3,
+  };
+  const narrowApt = generateProjectFromSpec(narrowAptSpec);
+  const corrZones = narrowApt.rooms.filter((r) => r.name.includes('Corridor'));
+  assert.ok(corrZones.length >= 2, 'Expected 1F/2F corridor RoomZones on 3-floor Apartment Block');
+  for (const cz of corrZones) {
+    assert.ok(cz.width >= 0.9, `Upper-floor corridor width must stay >= 0.9m (got ${cz.width})`);
+  }
+  assert.equal(detectClashes(narrowApt.elements).length, 0);
+});
+
+test('illuminated building nameplates (name_board) appear in Industrial, Apartment & Hospital models, BOQ (Q-SIGN), DXF & PDF', () => {
+  const plateTypes: BuildingType[] = ['Industrial Facility', 'Apartment Block', 'Hospital'];
+
+  for (const bt of plateTypes) {
+    const proj = generateProjectFromSpec(getDefaultProjectSpec(bt));
+    const boards = proj.elements.filter((e) => e.category === 'name_board');
+    assert.ok(boards.length >= 1, `${bt} must generate at least 1 name_board BIM element`);
+
+    const qty = extractQuantities(proj, 'metric');
+    const qSign = qty.find((q) => q.id === 'Q-SIGN');
+    assert.ok(qSign && qSign.metricQty >= boards.length, `${bt} must include Q-SIGN quantity row >= BIM name_board count`);
+
+    const boq = extractBOQ(proj, qty);
+    const boqSign = boq.find((b) => b.itemNo === 'Q-SIGN' || b.description.toLowerCase().includes('nameplate'));
+    assert.ok(boqSign && boqSign.amountInr > 0, `${bt} BOQ must price the building nameplate line item`);
+
+    const plan = extractConstructionPlan(proj, qty, extractBBS(proj), boq);
+    assert.equal(
+      plan.stages.reduce((s, st) => s + st.totalCostInr, 0),
+      plan.totalProjectCostInr,
+      `${bt}: construction stage totals must match totalProjectCostInr`
+    );
+
+    const dxf = generateDxfString(proj, 0);
+    assert.ok(dxf.includes('A-SIGN'), `${bt}: DXF must export building nameplate on A-SIGN layer`);
+
+    const clashes = detectClashes(proj.elements);
+    assert.equal(clashes.length, 0, `${bt} with nameplates must remain clash-free`);
+  }
+
+  // Hospital includes both main Hospital fascia nameplate & Dietary Canteen nameplate
+  const hospProj = generateProjectFromSpec(getDefaultProjectSpec('Hospital'));
+  const hospBoards = hospProj.elements.filter((e) => e.category === 'name_board');
+  assert.ok(hospBoards.length >= 2, `Hospital should include main fascia & canteen nameplates (found ${hospBoards.length})`);
+});
+
+test('Industrial multi-building 4D simulation runs non-linear concurrent waves and scales parallel labour across active blocks', () => {
+  const indProj = generateProjectFromSpec(getDefaultProjectSpec('Industrial Facility'));
+  const qty = extractQuantities(indProj, 'metric');
+  const boq = extractBOQ(indProj, qty);
+  const plan = extractConstructionPlan(indProj, qty, extractBBS(indProj), boq);
+
+  const states35 = getSimultaneousBuildingStates(indProj, 35);
+  assert.ok(states35.length >= 8, `Expected main + campus building states (got ${states35.length})`);
+
+  const activeAt35 = states35.filter((b) => b.localProgress > 0 && b.localProgress < 100);
+  assert.ok(activeAt35.length >= 6, `Expected >= 6 buildings concurrently under construction at 35% progress (got ${activeAt35.length})`);
+
+  const distinctStages = new Set(activeAt35.map((b) => b.activeStage));
+  assert.ok(distinctStages.size >= 2, 'Concurrent campus buildings should progress non-linearly at staggered active stages');
+
+  // Verify scaled parallel crew vs single-building project
+  const resProj = generateProjectFromSpec(getDefaultProjectSpec('Residential House'));
+  const resQty = extractQuantities(resProj, 'metric');
+  const resPlan = extractConstructionPlan(resProj, resQty, extractBBS(resProj), extractBOQ(resProj, resQty));
+
+  const crewInd = buildActiveSiteCrew(indProj, plan, 3, 35);
+  const crewRes = buildActiveSiteCrew(resProj, resPlan, 3, 35);
+  assert.ok(crewInd.length > crewRes.length + 15, `Industrial parallel crew (${crewInd.length}) must substantially exceed single-building crew (${crewRes.length})`);
+  assert.ok(crewInd.some((w) => w.id.startsWith('CMP-')), 'Industrial crew must deploy workers onto concurrent CMP-* campus footprints');
+});
+
+
+
+
+
 
 
 

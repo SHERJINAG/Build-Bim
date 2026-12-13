@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <!-- Isometric 3D Building Block -->
+  <polygon points="256,88 404,166 256,244 108,166" fill="#E0F2FE"/>
+  <polygon points="108,166 256,244 256,416 108,338" fill="url(#accent)"/>
+  <polygon points="404,166 256,244 256,416 404,338" fill="#1D4ED8"/>
+  <!-- Structural Slab Bands -->
+  <polyline points="108,224 256,302 404,224" fill="none" stroke="#F8FAFC" stroke-width="12" stroke-linejoin="round"/>
+  <polyline points="108,282 256,360 404,282" fill="none" stroke="#BAE6FD" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Amber Construction Beacon / Crane Node -->
+  <circle cx="256" cy="166" r="24" fill="#F59E0B" stroke="#FFFFFF" stroke-width="6"/>
+</svg>

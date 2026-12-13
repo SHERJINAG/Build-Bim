@@ -126,6 +126,7 @@ export type ElementCategory =
   | 'coffee_table'
   | 'dressing_table'
   | 'shoe_rack'
+  | 'wall_shelf'
   | 'reception_desk'
   | 'xray_scanner'
   | 'icu_equipment'
@@ -134,6 +135,7 @@ export type ElementCategory =
   | 'curtain'
   | 'facade_louver'
   | 'canopy'
+  | 'name_board'
   | 'compound_wall'
   | 'gate'
   | 'car_parking'
@@ -225,6 +227,7 @@ export type CustomRoomKind =
   | 'dining'
   | 'bedroom'
   | 'bathroom'
+  | 'corridor'
   | 'parking'
   | 'garden'
   | 'balcony'
@@ -263,6 +266,9 @@ export interface FloorPlanConfig {
   floorLevel: number; // 0 = Ground, 1 = First, ...
   slabCoverage: SlabCoverage; // Applies to the floor slab at base of this level (for floorLevel >= 1)
   stairZone: ZoneCorner;
+  // Upper-floor corridor circulation (enabled by default on 1F & 2F)
+  hasCorridor?: boolean;
+  corridorWidthM?: number;
   // Residential options
   bedroomsOnFloor: number;
   toiletsOnFloor: number;

@@ -39,6 +39,8 @@ export function createDefaultFloorConfigs(
       floorLevel: f,
       slabCoverage: f === 0 ? 'Full Slab' : industrial ? 'Side Mezzanines' : 'Full Slab',
       stairZone: 'Rear-Right',
+      hasCorridor: f >= 1,
+      corridorWidthM: large ? 2.1 : 1.3,
       bedroomsOnFloor: f === 0 ? 1 : 2,
       toiletsOnFloor: 1,
       hasMensToilet: large,
@@ -407,7 +409,8 @@ export function generateProjectFromSpec(
     bw: number,
     bd: number,
     intMat: WallMaterialType,
-    mode: 'residential' | 'mens' | 'womens'
+    mode: 'residential' | 'mens' | 'womens',
+    opts?: { skipSideWall?: boolean; skipCrossWall?: boolean }
   ) => {
     // Bathroom Partition Walls & Fixture Clearances
     const isLeftSide = cx < bCenterX;
@@ -417,24 +420,28 @@ export function generateProjectFromSpec(
     const wallTopZ = cz - bd / 2;
     const wallBotZ = cz + bd / 2;
     const rearBathWallZ = cz > bCenterZ ? wallTopZ : wallBotZ;
-    addWallSegment(
-      `${label} Side Partition F${floorLevel}`,
-      intMat,
-      floorLevel,
-      [innerX, baseY, cz],
-      [intWallT, wallH, bd],
-      intPaint,
-      true
-    );
-    addWallSegment(
-      `${label} Front/Rear Partition F${floorLevel}`,
-      intMat,
-      floorLevel,
-      [cx, baseY, rearBathWallZ],
-      [bw, wallH, intWallT],
-      intPaint,
-      true
-    );
+    if (!opts?.skipSideWall) {
+      addWallSegment(
+        `${label} Side Partition F${floorLevel}`,
+        intMat,
+        floorLevel,
+        [innerX, baseY, cz],
+        [intWallT, wallH, bd],
+        intPaint,
+        true
+      );
+    }
+    if (!opts?.skipCrossWall) {
+      addWallSegment(
+        `${label} Front/Rear Partition F${floorLevel}`,
+        intMat,
+        floorLevel,
+        [cx, baseY, rearBathWallZ],
+        [bw, wallH, intWallT],
+        intPaint,
+        true
+      );
+    }
     add('ARC-DOR', {
       name: `${label} WPC Door`,
       discipline: 'Architectural',
@@ -793,6 +800,7 @@ export function generateProjectFromSpec(
         'dining',
         'bedroom',
         'bathroom',
+        'corridor',
         'staircase',
         'study',
         'utility',
@@ -918,6 +926,7 @@ export function generateProjectFromSpec(
         dining: { finish: 'Vitrified Tile', fill: '#E0F2FE' },
         bedroom: { finish: 'Wooden Laminate / Vitrified Tile', fill: '#FCE7F3' },
         bathroom: { finish: 'Anti-skid Matte Ceramic + 2.1m Dado', fill: '#CCFBF1' },
+        corridor: { finish: 'Anti-skid Corridor Vitrified Tile', fill: '#E2E8F0' },
         parking: { finish: 'Interlock Pavers', fill: '#E2E8F0' },
         garden: { finish: 'Natural Bermuda Lawn Grass', fill: '#BBF7D0' },
         balcony: { finish: 'Anti-skid Exterior Deck Tile', fill: '#BAE6FD' },
@@ -1024,6 +1033,9 @@ export function generateProjectFromSpec(
               color: '#16A34A',
               roomLabel: r.label,
             });
+            const palmW = Number(
+              Math.min(1.35, Math.max(0.55, Math.min(r.width, r.depth) * 0.36)).toFixed(2)
+            );
             add('EXT-TRE', {
               name: `${r.label} Ornamental Palm`,
               discipline: 'Exterior',
@@ -1031,7 +1043,7 @@ export function generateProjectFromSpec(
               floorLevel: f,
               constructionStage: 8,
               position: [r.x, f === 0 ? 0.08 : baseY + 0.06, r.z],
-              dimensions: [Math.min(1.6, r.width * 0.45), 2.8, Math.min(1.6, r.depth * 0.45)],
+              dimensions: [palmW, 2.8, palmW],
               rotationY: 0,
               material: 'Landscaping Foliage',
               color: '#15803D',
@@ -1281,8 +1293,9 @@ export function generateProjectFromSpec(
               color: '#F8FAFC',
               roomLabel: r.label,
             });
-            const bathWallZ = Number((r.z - r.depth / 2 + 0.24).toFixed(3));
-            const bathWallX = Number((r.x - r.width / 2 + 0.24).toFixed(3));
+            const bathWallZ = Number((r.z - r.depth / 2 + Math.max(0.32, colD / 2 + 0.14)).toFixed(3));
+            const bathWallX = Number((r.x - r.width / 2 + Math.max(0.45, colW / 2 + 0.28)).toFixed(3));
+            const pipeSpanX = Number(Math.max(0.65, Math.min(r.width * 0.62, r.width - (colW + 0.55))).toFixed(3));
             add('MEP-PLM', {
               name: `${r.label} In-Wall CPVC Supply`,
               discipline: 'Plumbing',
@@ -1290,7 +1303,7 @@ export function generateProjectFromSpec(
               floorLevel: f,
               constructionStage: 6,
               position: [r.x, baseY + 1.1, bathWallZ],
-              dimensions: [r.width * 0.7, 0.03, 0.03],
+              dimensions: [pipeSpanX, 0.03, 0.03],
               rotationY: 0,
               material: 'Ashirvad CPVC SDR-11 (In-Wall)',
               color: '#0284C7',
@@ -1310,7 +1323,7 @@ export function generateProjectFromSpec(
               floorLevel: f,
               constructionStage: 6,
               position: [r.x, baseY + 0.06, bathWallZ],
-              dimensions: [r.width * 0.7, 0.1, 0.1],
+              dimensions: [pipeSpanX, 0.1, 0.1],
               rotationY: 0,
               material: 'UPVC SWR 110mm Pipe (In-Wall)',
               color: '#EA580C',
@@ -1401,6 +1414,19 @@ export function generateProjectFromSpec(
                   roomLabel: r.label,
                 });
               }
+              add('INT-SHF', {
+                name: `${r.label} Living Wall Book & Decor Shelf`,
+                discipline: 'Interior',
+                category: 'wall_shelf',
+                floorLevel: f,
+                constructionStage: 7,
+                position: [r.x + clearW / 2 - 0.16, baseY + 1.38, r.z],
+                dimensions: [Math.min(1.25, clearD * 0.45), 0.78, 0.26],
+                rotationY: -Math.PI / 2,
+                material: 'Teak Veneer Wall Shelf + Powder-Coated Brackets',
+                color: '#78350F',
+                roomLabel: r.label,
+              });
             } else if (r.kind === 'kitchen') {
               const clearW = Math.max(1.8, r.width - 0.36);
               const frW = 0.7;
@@ -1461,6 +1487,19 @@ export function generateProjectFromSpec(
                 rotationY: 0,
                 material: 'Wall-Mounted RO+UV+UF Purifier',
                 color: '#F8FAFC',
+                roomLabel: r.label,
+              });
+              add('INT-SHF', {
+                name: `${r.label} Spice & Crockery Wall Shelf`,
+                discipline: 'Interior',
+                category: 'wall_shelf',
+                floorLevel: f,
+                constructionStage: 7,
+                position: [kitX + kW * 0.22, baseY + 1.48, wallBackZ - 0.14],
+                dimensions: [Math.min(0.95, kW * 0.42), 0.72, 0.24],
+                rotationY: 0,
+                material: 'Teak & Steel Kitchen Crockery Wall Shelf',
+                color: '#78350F',
                 roomLabel: r.label,
               });
             } else if (r.kind === 'dining') {
@@ -1528,6 +1567,19 @@ export function generateProjectFromSpec(
                   roomLabel: r.label,
                 });
               }
+              add('INT-SHF', {
+                name: `${r.label} ${r.kind === 'ward' ? 'Medical Supply Wall Shelf' : 'Bedroom Book Wall Shelf'}`,
+                discipline: 'Interior',
+                category: 'wall_shelf',
+                floorLevel: f,
+                constructionStage: 7,
+                position: [r.x - clearW / 2 + 0.15, baseY + 1.44, r.z - clearD * 0.12],
+                dimensions: [Math.min(1.05, clearD * 0.38), 0.74, 0.24],
+                rotationY: Math.PI / 2,
+                material: r.kind === 'ward' ? 'SS 304 Hospital Grade Wall Shelf' : 'Walnut Veneer Bedroom Wall Shelf',
+                color: r.kind === 'ward' ? '#CBD5E1' : '#78350F',
+                roomLabel: r.label,
+              });
             } else if (r.kind === 'utility') {
               add('INT-WSH', {
                 name: `${r.label} Front-Load Washing Machine`,
@@ -1571,26 +1623,40 @@ export function generateProjectFromSpec(
                 color: '#334155',
                 roomLabel: r.label,
               });
+              add('INT-SHF', {
+                name: `${r.label} File & Reference Wall Shelf`,
+                discipline: 'Interior',
+                category: 'wall_shelf',
+                floorLevel: f,
+                constructionStage: 7,
+                position: [r.x, baseY + 1.45, r.z - r.depth / 2 + 0.16],
+                dimensions: [Math.min(1.15, r.width * 0.48), 0.76, 0.26],
+                rotationY: 0,
+                material: r.kind === 'office' ? 'Powder-Coated Steel File Wall Shelf' : 'Teak Study Book Wall Shelf',
+                color: r.kind === 'office' ? '#334155' : '#78350F',
+                roomLabel: r.label,
+              });
             }
           }
 
-          // Lighting, Fans & AC inside habitable rooms
+          // Lighting, Fans & AC inside habitable rooms & corridors
           if (enclosedKinds.has(r.kind) && r.kind !== 'staircase') {
             if (spec.includeElectrical) {
+              const isNarrowVertCorr = r.kind === 'corridor' && r.depth > r.width;
               add('MEP-TUB', {
                 name: `${r.label} LED Tube Light F${f}`,
                 discipline: 'Electrical',
                 category: 'tube_light',
                 floorLevel: f,
                 constructionStage: 6,
-                position: [r.x, baseY + floorH - 0.45, r.z - r.depth * 0.25],
-                dimensions: [Math.min(1.2, r.width * 0.55), 0.06, 0.08],
-                rotationY: 0,
+                position: [r.x, baseY + floorH - 0.45, r.kind === 'corridor' ? r.z : r.z - r.depth * 0.25],
+                dimensions: [Math.min(1.2, Math.max(0.65, (isNarrowVertCorr ? r.depth : r.width) * 0.48)), 0.06, 0.08],
+                rotationY: isNarrowVertCorr ? Math.PI / 2 : 0,
                 material: '20W 4ft LED Tube Light',
                 color: '#FFFBEB',
                 roomLabel: r.label,
               });
-              if (r.kind !== 'bathroom') {
+              if (r.kind !== 'bathroom' && r.kind !== 'corridor') {
                 add('MEP-FAN', {
                   name: `${r.label} BLDC Ceiling Fan F${f}`,
                   discipline: 'Electrical',
@@ -1901,7 +1967,9 @@ export function generateProjectFromSpec(
           const hasPortalNear = resolvedPortals.some(
             (rp) => Math.hypot(rp.x - dx, rp.z - dz) < 1.35
           );
-          if (!hasPortalNear && sw.maxSpan - sw.minSpan >= 1.2) {
+          const isCorridorWall = sw.roomA.toLowerCase().includes('corridor');
+          const minSharedSpan = isCorridorWall ? 0.92 : 1.2;
+          if (!hasPortalNear && sw.maxSpan - sw.minSpan >= minSharedSpan) {
             add('ARC-DOR', {
               name: `${sw.roomA} Internal Door F${f}-${idx + 1}`,
               discipline: 'Architectural',
@@ -2142,6 +2210,34 @@ export function generateProjectFromSpec(
           rotationY: 0,
           material: 'Octagonal GI Pole + 60W Cob LED',
           color: '#334155',
+        });
+      }
+
+      if (
+        spec.buildingType === 'Industrial Facility' ||
+        spec.buildingType === 'Apartment Block' ||
+        spec.buildingType === 'Hospital'
+      ) {
+        const gfW = Math.max(4, gfMaxX - gfMinX);
+        const signW = Number(Math.min(6.2, Math.max(3.2, gfW * 0.44)).toFixed(2));
+        const signTag =
+          spec.buildingType === 'Hospital'
+            ? 'MULTI-SPECIALITY HOSPITAL'
+            : spec.buildingType === 'Industrial Facility'
+              ? 'INDUSTRIAL PLANT'
+              : 'RESIDENCES';
+        add('EXT-SGN', {
+          name: `${spec.projectName} Front Facade Nameplate`,
+          discipline: 'Exterior',
+          category: 'name_board',
+          floorLevel: 0,
+          constructionStage: 8,
+          position: [Number(((gfMinX + gfMaxX) / 2).toFixed(3)), Number((topRoofY + 0.14).toFixed(3)), Number((gfMaxZ + 0.28).toFixed(3))],
+          dimensions: [signW, 0.72, 0.14],
+          rotationY: 0,
+          material: 'ACP Illuminated Fascia Frame + Backlit 3D Acrylic Lettering',
+          color: spec.buildingType === 'Hospital' ? '#0F766E' : spec.buildingType === 'Industrial Facility' ? '#0284C7' : '#1E293B',
+          notes: `${spec.projectName.toUpperCase()} | ${signTag}`,
         });
       }
 
@@ -2914,18 +3010,35 @@ export function generateProjectFromSpec(
         const zRear = Number((minZ + dRear).toFixed(3));
         const zMid = Number(((zRear + wingMaxZ) / 2).toFixed(3));
 
-        // Central Medical Corridor Zone
-        rooms.push({
-          id: `RM-F${f}-CORR`,
-          name: `Central Medical Corridor F${f}`,
-          floorLevel: f,
-          x: bCenterX,
-          z: Number(((minZ + (f === 0 ? wingMaxZ : maxZ)) / 2).toFixed(3)),
-          width: hospCorrW,
-          depth: Number(((f === 0 ? wingMaxZ : maxZ) - minZ - 0.2).toFixed(2)),
-          floorFinish: 'Seamless Antistatic Medical Epoxy Flooring',
-          fillHex: '#F1F5F9',
-        });
+        // Central Medical Corridor Zone (GF, 1F, 2F)
+        if (f === 0 || (fCfg.hasCorridor ?? true)) {
+          rooms.push({
+            id: `RM-F${f}-CORR`,
+            name: f === 0 ? 'Central Medical Corridor F0' : f === 1 ? '1F Central Medical Corridor' : f === 2 ? '2F Central Medical Corridor' : `Central Medical Corridor F${f}`,
+            floorLevel: f,
+            x: bCenterX,
+            z: Number(((minZ + (f === 0 ? wingMaxZ : maxZ)) / 2).toFixed(3)),
+            width: hospCorrW,
+            depth: Number(((f === 0 ? wingMaxZ : maxZ) - minZ - 0.2).toFixed(2)),
+            floorFinish: 'Seamless Antistatic Medical Epoxy Flooring',
+            fillHex: '#E2E8F0',
+          });
+          if (f >= 1 && spec.includeElectrical) {
+            add('MEP-TUB', {
+              name: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Medical Corridor LED Tube Light`,
+              discipline: 'Electrical',
+              category: 'tube_light',
+              floorLevel: f,
+              constructionStage: 6,
+              position: [bCenterX, baseY + floorH - 0.48, bCenterZ],
+              dimensions: [1.35, 0.06, 0.08],
+              rotationY: Math.PI / 2,
+              material: '20W Cleanroom Sealed LED Batten',
+              color: '#FFFBEB',
+              roomLabel: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Central Medical Corridor`,
+            });
+          }
+        }
 
         // Corridor Side Partition Walls (Full height along Left Wing & Right Wing, with Stair clearance on Rear-Right)
         addWallSegment(
@@ -3097,6 +3210,19 @@ export function generateProjectFromSpec(
               rotationY: 0,
               material: 'SS Examination Couch + Headrest Cushion',
               color: '#0F766E',
+              roomLabel: `Doctor Room ${tag}`,
+            });
+            add('INT-SHF', {
+              name: `Doctor OPD Medicine & Instrument Wall Shelf (${tag})`,
+              discipline: 'Interior',
+              category: 'wall_shelf',
+              floorLevel: f,
+              constructionStage: 7,
+              position: [Number((wallX - inSign * 0.16).toFixed(3)), baseY + 1.45, Number((z2 - 0.85).toFixed(3))],
+              dimensions: [1.05, 0.76, 0.26],
+              rotationY: inSign > 0 ? -Math.PI / 2 : Math.PI / 2,
+              material: 'SS 304 Medical Grade Medicine Wall Shelf',
+              color: '#E2E8F0',
               roomLabel: `Doctor Room ${tag}`,
             });
           }
@@ -3272,6 +3398,19 @@ export function generateProjectFromSpec(
               color: '#0F766E',
               roomLabel: wardTitle,
             });
+            add('INT-SHF', {
+              name: `${wardTitle} Clinical Supply & Chart Wall Shelf`,
+              discipline: 'Interior',
+              category: 'wall_shelf',
+              floorLevel: f,
+              constructionStage: 7,
+              position: [Number((wallX - inSign * 0.16).toFixed(3)), baseY + 1.44, Number((z2 - 0.92).toFixed(3))],
+              dimensions: [1.2, 0.78, 0.26],
+              rotationY: inSign > 0 ? -Math.PI / 2 : Math.PI / 2,
+              material: 'SS 304 Hospital Ward Medical Wall Shelf',
+              color: '#E2E8F0',
+              roomLabel: wardTitle,
+            });
           }
         };
 
@@ -3338,6 +3477,19 @@ export function generateProjectFromSpec(
               color: '#F8FAFC',
               roomLabel: `ICU ${tag}`,
             });
+            add('INT-SHF', {
+              name: `ICU Sterile Consumables & IV Wall Shelf (${tag})`,
+              discipline: 'Interior',
+              category: 'wall_shelf',
+              floorLevel: f,
+              constructionStage: 7,
+              position: [Number((wallX - inSign * 0.16).toFixed(3)), baseY + 1.48, Number((z2 - 0.82).toFixed(3))],
+              dimensions: [1.1, 0.76, 0.26],
+              rotationY: inSign > 0 ? -Math.PI / 2 : Math.PI / 2,
+              material: 'SS 304 Sterile ICU Consumables Wall Shelf',
+              color: '#E2E8F0',
+              roomLabel: `ICU ${tag}`,
+            });
           }
           if (spec.includePlumbing) {
             add('MEP-SNK', {
@@ -3382,7 +3534,8 @@ export function generateProjectFromSpec(
             leftWingW,
             dRear,
             intMat,
-            'mens'
+            'mens',
+            { skipSideWall: true, skipCrossWall: true }
           );
           addXRayScanRoom(cxLeft, leftWingW, zRear, zXrayEnd, hospLeftWallX, minX, 1, 'GF');
           addDoctorRoom(cxLeft, leftWingW, zXrayEnd, zDocEnd, hospLeftWallX, minX, 1, 'OPD-1');
@@ -3439,6 +3592,19 @@ export function generateProjectFromSpec(
             rotationY: 0,
             material: 'Double Toughened Glass Hygiene Canteen Door',
             color: '#0F766E',
+          });
+          add('EXT-SGN', {
+            name: 'Hospital Dietary Canteen Nameplate',
+            discipline: 'Exterior',
+            category: 'name_board',
+            floorLevel: 0,
+            constructionStage: 8,
+            position: [cxLeft, Number((plinthH + 2.28).toFixed(3)), Number((zCanCorrEnd + 0.14).toFixed(3))],
+            dimensions: [1.35, 0.36, 0.08],
+            rotationY: 0,
+            material: 'ACP Backlit Directional Fascia Signboard',
+            color: '#0F766E',
+            notes: 'HOSPITAL DIETARY CANTEEN | NUTRITIONAL CAFE',
           });
           if (spec.includeInteriors) {
             const pntZ = Number(Math.min(wingMaxZ - 0.42, canZ).toFixed(3));
@@ -3526,7 +3692,8 @@ export function generateProjectFromSpec(
               wtW,
               dRear,
               intMat,
-              'womens'
+              'womens',
+              { skipSideWall: false, skipCrossWall: true }
             );
           }
         } else {
@@ -3541,7 +3708,8 @@ export function generateProjectFromSpec(
             leftWingW,
             dRear,
             intMat,
-            f % 2 === 1 ? 'womens' : 'mens'
+            f % 2 === 1 ? 'womens' : 'mens',
+            { skipSideWall: true, skipCrossWall: true }
           );
           addDoctorRoom(cxLeft, leftWingW, zRear, zMid, hospLeftWallX, minX, 1, `F${f}`);
           addPatientWard(cxLeft, leftWingW, zMid, wingMaxZ, hospLeftWallX, minX, 1, `Male / Surgical General Ward F${f}`);
@@ -3566,18 +3734,113 @@ export function generateProjectFromSpec(
         const zMid = Number(((zRear + maxZ) / 2).toFixed(3));
 
         // Central High-Bay RoomZone (strictly machines, zero offices/partitions inside)
+        const indHasUpperCorr = f >= 1 && canPlaceOnFloor && (fCfg.hasCorridor ?? true);
+        const indCorrW = indHasUpperCorr ? Number(Math.min(1.5, Math.max(1.15, centerBayW * 0.16)).toFixed(2)) : 0;
         if (slabCov !== 'No Intermediate Slab' && (f === 0 || slabCov === 'Full Slab')) {
           rooms.push({
             id: `RM-F${f}-PROD`,
             name: f === 0 ? 'Central High-Bay Machine Floor (Centre Only)' : `Upper Mezzanine Operations F${f}`,
             floorLevel: f,
-            x: bCenterX,
+            x: indHasUpperCorr ? Number((bCenterX - indCorrW / 2).toFixed(3)) : bCenterX,
             z: bCenterZ,
-            width: centerBayW,
+            width: Number(Math.max(2.2, centerBayW - indCorrW).toFixed(2)),
             depth: Number((bL * 0.96).toFixed(2)),
             floorFinish: 'Epoxy Heavy-Duty Industrial Screed',
             fillHex: '#F1F5F9',
           });
+        }
+
+        // 1F & 2F Side-Wing Inspection Corridor linking Staircase & Upper Wing Cabins
+        if (indHasUpperCorr) {
+          const indCorrX = Number((indRightInnerX - indCorrW / 2).toFixed(3));
+          const indCorrD = Number((bL * 0.92).toFixed(2));
+          if (slabCov === 'Side Mezzanines' || slabCov === 'Mezzanine Left' || slabCov === 'Mezzanine Rear') {
+            add('STR-SLB', {
+              name: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Mezzanine Gallery Walkway Slab`,
+              discipline: 'Structural',
+              category: 'slab',
+              floorLevel: f,
+              constructionStage: stageRcc,
+              position: [indCorrX, baseY - slabT, bCenterZ],
+              dimensions: [Number((indCorrW + 0.14).toFixed(3)), slabT, Number((indCorrD + 0.14).toFixed(3))],
+              rotationY: 0,
+              material: `RCC ${spec.concreteGrade} Cantilevered Gallery Walkway`,
+              color: '#CBD5E1',
+              concreteGrade: spec.concreteGrade,
+              rebarSpec: slabRebar,
+            });
+            add('ARC-BAL', {
+              name: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Gallery Safety Guardrail`,
+              discipline: 'Architectural',
+              category: 'balcony',
+              floorLevel: f,
+              constructionStage: 5,
+              position: [Number((indCorrX - indCorrW / 2 + 0.04).toFixed(3)), baseY, bCenterZ],
+              dimensions: [0.06, 1.02, indCorrD],
+              rotationY: 0,
+              material: 'Galvanized MS Tubular Safety Railing',
+              color: '#F59E0B',
+            });
+            if (slabCov === 'Side Mezzanines') {
+              const bridgeStartX = indLeftInnerX;
+              const bridgeEndX = indCorrX - indCorrW / 2;
+              const bridgeSpanW = Number(Math.max(1.2, bridgeEndX - bridgeStartX + 0.16).toFixed(3));
+              const bridgeCenterX = Number(((bridgeStartX + bridgeEndX) / 2).toFixed(3));
+              const bridgeZ = Number((zRear + 0.85).toFixed(3));
+              add('STR-SLB', {
+                name: `Rear Mezzanine Crossover Bridge Slab F${f}`,
+                discipline: 'Structural',
+                category: 'slab',
+                floorLevel: f,
+                constructionStage: stageRcc,
+                position: [bridgeCenterX, baseY - slabT, bridgeZ],
+                dimensions: [bridgeSpanW, slabT, 1.5],
+                rotationY: 0,
+                material: `RCC ${spec.concreteGrade} Crossover Link Bridge`,
+                color: '#CBD5E1',
+                concreteGrade: spec.concreteGrade,
+                rebarSpec: slabRebar,
+              });
+              add('ARC-BAL', {
+                name: `Crossover Bridge Guardrail F${f}`,
+                discipline: 'Architectural',
+                category: 'balcony',
+                floorLevel: f,
+                constructionStage: 5,
+                position: [bridgeCenterX, baseY, Number((bridgeZ + 0.72).toFixed(3))],
+                dimensions: [Number(Math.max(1.0, bridgeSpanW - 0.16).toFixed(3)), 1.02, 0.06],
+                rotationY: 0,
+                material: 'Galvanized MS Tubular Safety Railing',
+                color: '#F59E0B',
+              });
+            }
+          }
+          rooms.push({
+            id: `RM-F${f}-CORR`,
+            name: f === 1 ? '1F Mezzanine Gallery Corridor' : f === 2 ? '2F Mezzanine Gallery Corridor' : `Mezzanine Gallery Corridor F${f}`,
+            floorLevel: f,
+            x: indCorrX,
+            z: bCenterZ,
+            width: indCorrW,
+            depth: indCorrD,
+            floorFinish: 'Anti-skid Industrial Corridor Flooring + Safety Guardrail',
+            fillHex: '#E2E8F0',
+          });
+          if (spec.includeElectrical) {
+            add('MEP-TUB', {
+              name: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Gallery Corridor LED Tube Light`,
+              discipline: 'Electrical',
+              category: 'tube_light',
+              floorLevel: f,
+              constructionStage: 6,
+              position: [indCorrX, baseY + floorH - 0.52, bCenterZ],
+              dimensions: [1.35, 0.06, 0.08],
+              rotationY: Math.PI / 2,
+              material: '20W Industrial Weatherproof LED Batten',
+              color: '#FFFBEB',
+              roomLabel: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Mezzanine Gallery Corridor`,
+            });
+          }
         }
 
         const addSideBayDoor = (doorName: string, wallX: number, z1: number, z2: number, glass = false) => {
@@ -3649,7 +3912,8 @@ export function generateProjectFromSpec(
               indSideW,
               dRear,
               intMat,
-              'mens'
+              'mens',
+              { skipSideWall: true, skipCrossWall: true }
             );
           }
 
@@ -3696,20 +3960,33 @@ export function generateProjectFromSpec(
                 color: '#1E293B',
                 roomLabel: `QC Lab F${f}`,
               });
-              add('INT-WRD', {
-                name: `Tool Crib & Gauge Storage Rack F${f}`,
-                discipline: 'Interior',
-                category: 'wardrobe',
-                floorLevel: f,
-                constructionStage: 7,
-                position: [Number((minX + 0.45).toFixed(3)), baseY, Number((qcZ + qcD * 0.22).toFixed(3))],
-                dimensions: [0.62, 2.2, Math.min(1.6, qcD * 0.36)],
-                rotationY: 0,
-                material: 'Heavy Slotted Steel Tool Cabinet',
-                color: '#475569',
-                roomLabel: `QC Lab F${f}`,
-              });
-            }
+                add('INT-WRD', {
+                  name: `Tool Crib & Gauge Storage Rack F${f}`,
+                  discipline: 'Interior',
+                  category: 'wardrobe',
+                  floorLevel: f,
+                  constructionStage: 7,
+                  position: [Number((minX + 0.45).toFixed(3)), baseY, Number((qcZ + qcD * 0.22).toFixed(3))],
+                  dimensions: [0.62, 2.2, Math.min(1.6, qcD * 0.36)],
+                  rotationY: 0,
+                  material: 'Heavy Slotted Steel Tool Cabinet',
+                  color: '#475569',
+                  roomLabel: `QC Lab F${f}`,
+                });
+                add('INT-SHF', {
+                  name: `QC Lab Calibration & Tool Wall Shelf F${f}`,
+                  discipline: 'Interior',
+                  category: 'wall_shelf',
+                  floorLevel: f,
+                  constructionStage: 7,
+                  position: [Number((minX + 0.18).toFixed(3)), baseY + 1.48, Number((qcZ - qcD * 0.2).toFixed(3))],
+                  dimensions: [Math.min(1.25, qcD * 0.34), 0.78, 0.28],
+                  rotationY: Math.PI / 2,
+                  material: 'Heavy Slotted MS Industrial Tool Wall Shelf',
+                  color: '#334155',
+                  roomLabel: `QC Lab F${f}`,
+                });
+              }
 
             // Front-Left: Supervisor / Admin Office
             if (fCfg.hasOffice) {
@@ -3780,6 +4057,19 @@ export function generateProjectFromSpec(
                   color: '#1E293B',
                   roomLabel: `Office F${f}`,
                 });
+                add('INT-SHF', {
+                  name: `Plant Office Drawings & File Wall Shelf F${f}`,
+                  discipline: 'Interior',
+                  category: 'wall_shelf',
+                  floorLevel: f,
+                  constructionStage: 7,
+                  position: [Number((minX + 0.18).toFixed(3)), baseY + 1.46, ofZ],
+                  dimensions: [Math.min(1.3, ofD * 0.38), 0.78, 0.28],
+                  rotationY: Math.PI / 2,
+                  material: 'Powder-Coated Industrial Archive Wall Shelf',
+                  color: '#334155',
+                  roomLabel: `Office F${f}`,
+                });
               }
               if (spec.includeElectrical) {
                 add('MEP-FAN', {
@@ -3840,7 +4130,8 @@ export function generateProjectFromSpec(
               indSideW,
               Number((zMid - zRear).toFixed(2)),
               intMat,
-              'womens'
+              'womens',
+              { skipSideWall: true, skipCrossWall: true }
             );
           } else {
             // Alternate utility electrical store in Center-Right if Women's toilet toggled off
@@ -4027,8 +4318,121 @@ export function generateProjectFromSpec(
         // ========================================================
         // BRANCH A3: COMMERCIAL COMPLEX & OFFICE BUILDING LAYOUT
         // ========================================================
-        // Production / Commercial Hall Zone
-        if (slabCov !== 'No Intermediate Slab') {
+        // Production / Commercial Hall Zone + Dedicated 1F & 2F Central Corridors
+        const commHasCorr =
+          f >= 1 &&
+          canPlaceOnFloor &&
+          slabCov === 'Full Slab' &&
+          (fCfg.hasCorridor ?? true);
+
+        if (commHasCorr) {
+          const commCorrW = Number(Math.min(2.3, Math.max(1.5, fCfg.corridorWidthM ?? bW * 0.14)).toFixed(2));
+          // Align corridor clear of central columns if nx === 3 (place along [bCenterX .. bCenterX + commCorrW])
+          const corrCenterX =
+            nx % 2 === 1
+              ? Number((bCenterX + commCorrW / 2).toFixed(3))
+              : bCenterX;
+          const leftWallX = Number((corrCenterX - commCorrW / 2).toFixed(3));
+          const rightWallX = Number((corrCenterX + commCorrW / 2).toFixed(3));
+          const corrStartZ = Number((minZ + Math.min(3.5, bL * 0.23)).toFixed(3));
+          const corrEndZ = Number((maxZ - Math.min(3.9, bL * 0.24)).toFixed(3));
+          const corrLen = Number(Math.max(2.6, corrEndZ - corrStartZ).toFixed(3));
+          const corrMidZ = Number(((corrStartZ + corrEndZ) / 2).toFixed(3));
+
+          rooms.push({
+            id: `RM-F${f}-CORR`,
+            name: f === 1 ? '1F Central Office Corridor' : f === 2 ? '2F Central Office Corridor' : `Central Office Corridor F${f}`,
+            floorLevel: f,
+            x: corrCenterX,
+            z: corrMidZ,
+            width: commCorrW,
+            depth: corrLen,
+            floorFinish: 'Anti-skid Commercial Corridor Vitrified Tile',
+            fillHex: '#E2E8F0',
+          });
+          rooms.push(
+            {
+              id: `RM-F${f}-WGL`,
+              name: `Left Wing Commercial Suites F${f}`,
+              floorLevel: f,
+              x: Number(((minX + leftWallX) / 2).toFixed(3)),
+              z: corrMidZ,
+              width: Number(Math.max(2.2, leftWallX - minX).toFixed(2)),
+              depth: Number(corrLen.toFixed(2)),
+              floorFinish: 'Vitrified Commercial Tile',
+              fillHex: '#F1F5F9',
+            },
+            {
+              id: `RM-F${f}-WGR`,
+              name: `Right Wing Commercial Suites F${f}`,
+              floorLevel: f,
+              x: Number(((rightWallX + maxX) / 2).toFixed(3)),
+              z: corrMidZ,
+              width: Number(Math.max(2.2, maxX - rightWallX).toFixed(2)),
+              depth: Number(corrLen.toFixed(2)),
+              floorFinish: 'Vitrified Commercial Tile',
+              fillHex: '#F8FAFC',
+            }
+          );
+
+          addWallSegment(
+            `Commercial Corridor Left Wall F${f}`,
+            intMat,
+            f,
+            [leftWallX, baseY, corrMidZ],
+            [intWallT, wallH, corrLen],
+            intPaint,
+            true
+          );
+          addWallSegment(
+            `Commercial Corridor Right Wall F${f}`,
+            intMat,
+            f,
+            [rightWallX, baseY, corrMidZ],
+            [intWallT, wallH, corrLen],
+            intPaint,
+            true
+          );
+          add('ARC-DOR', {
+            name: `Left Wing Corridor Glazed Door F${f}`,
+            discipline: 'Architectural',
+            category: 'door',
+            floorLevel: f,
+            constructionStage: 5,
+            position: [leftWallX, baseY, avoidGridLine(corrMidZ, gridZ, 0.8)],
+            dimensions: [0.22, 2.15, 1.1],
+            rotationY: 0,
+            material: 'Anodized Aluminium + Toughened Glass',
+            color: '#334155',
+          });
+          add('ARC-DOR', {
+            name: `Right Wing Corridor Glazed Door F${f}`,
+            discipline: 'Architectural',
+            category: 'door',
+            floorLevel: f,
+            constructionStage: 5,
+            position: [rightWallX, baseY, avoidGridLine(corrMidZ, gridZ, 0.8)],
+            dimensions: [0.22, 2.15, 1.1],
+            rotationY: 0,
+            material: 'Anodized Aluminium + Toughened Glass',
+            color: '#334155',
+          });
+          if (spec.includeElectrical) {
+            add('MEP-TUB', {
+              name: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Central Corridor LED Tube Light`,
+              discipline: 'Electrical',
+              category: 'tube_light',
+              floorLevel: f,
+              constructionStage: 6,
+              position: [corrCenterX, baseY + floorH - 0.48, corrMidZ],
+              dimensions: [1.35, 0.06, 0.08],
+              rotationY: Math.PI / 2,
+              material: '20W Commercial Linear LED Batten',
+              color: '#FFFBEB',
+              roomLabel: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Central Office Corridor`,
+            });
+          }
+        } else if (slabCov !== 'No Intermediate Slab') {
           rooms.push({
             id: `RM-F${f}-PROD`,
             name: f === 0 ? 'Main Commercial Hall' : `Mezzanine Floor ${f} Operations`,
@@ -4281,6 +4685,19 @@ export function generateProjectFromSpec(
                 rotationY: 0,
                 material: 'Mesh Ergonomic Executive Chair',
                 color: '#1E293B',
+                roomLabel: `Office F${f}`,
+              });
+              add('INT-SHF', {
+                name: `Office Archive & Binder Wall Shelf F${f}`,
+                discipline: 'Interior',
+                category: 'wall_shelf',
+                floorLevel: f,
+                constructionStage: 7,
+                position: [isLeft ? pos.x - oW / 2 + 0.16 : pos.x + oW / 2 - 0.16, baseY + 1.46, pos.z],
+                dimensions: [Math.min(1.3, oD * 0.42), 0.78, 0.28],
+                rotationY: isLeft ? Math.PI / 2 : -Math.PI / 2,
+                material: 'Commercial Steel & Laminate Archive Wall Shelf',
+                color: '#334155',
                 roomLabel: `Office F${f}`,
               });
             }
@@ -4694,6 +5111,19 @@ export function generateProjectFromSpec(
       const livingCenterX = bCenterX + livingSign * (halfW / 2);
       const svcCenterX = bCenterX + svcSign * (halfW / 2);
 
+      const resHasCorridor = f >= 1 && (fCfg.hasCorridor ?? true);
+      const maxSafeCorrW = halfW - resStairW - 0.94;
+      const resWalledCorridor = resHasCorridor && maxSafeCorrW >= 0.96;
+      const resCorrW = resWalledCorridor
+        ? Number(Math.min(1.42, Math.max(0.96, Math.min(maxSafeCorrW, fCfg.corridorWidthM ?? halfW * 0.28))).toFixed(2))
+        : resHasCorridor
+          ? 0.95
+          : 0;
+      const resCorrWallX = Number((midX + livingSign * resCorrW).toFixed(3));
+      const resCorrCenterX = Number((midX + livingSign * (resCorrW / 2)).toFixed(3));
+      const resStudyHallX = Number(((resCorrWallX + livOuterX) / 2).toFixed(3));
+      const resStudyHallW = Number(Math.max(1.6, halfW - resCorrW).toFixed(2));
+
       if (f === 0) {
         if (hasResParking) {
           rooms.push({
@@ -4763,6 +5193,50 @@ export function generateProjectFromSpec(
           });
         }
       } else {
+        if (resWalledCorridor) {
+          addWallSegment(
+            `Upper Corridor Partition Wall F${f}`,
+            intMat,
+            f,
+            [resCorrWallX, baseY, (minZ + splitZ2) / 2],
+            [intWallT, wallH, splitZ2 - minZ],
+            intPaint,
+            true
+          );
+        } else if (resHasCorridor) {
+          add('ARC-BAL', {
+            name: `Upper Open Corridor Guardrail F${f}`,
+            discipline: 'Architectural',
+            category: 'balcony',
+            floorLevel: f,
+            constructionStage: 5,
+            position: [resCorrWallX, baseY, Number(((minZ + splitZ + 0.55) / 2).toFixed(3))],
+            dimensions: [0.08, 1.02, Number(Math.max(1.1, splitZ + 0.55 - minZ - 0.8).toFixed(2))],
+            rotationY: 0,
+            material: 'Teak Handrail + Toughened Glass Corridor Balustrade',
+            color: trimPaint,
+          });
+        }
+        if (resHasCorridor) {
+          rooms.push({
+            id: `RM-F${f}-CORR`,
+            name:
+              spec.buildingType === 'Apartment Block'
+                ? `Apartment Common Corridor F${f}`
+                : f === 1
+                  ? '1F Corridor Passage'
+                  : f === 2
+                    ? '2F Corridor Passage'
+                    : `Corridor Passage F${f}`,
+            floorLevel: f,
+            x: resCorrCenterX,
+            z: (minZ + splitZ2) / 2,
+            width: resCorrW,
+            depth: splitZ2 - minZ,
+            floorFinish: 'Anti-skid Corridor Vitrified Tile',
+            fillHex: '#E2E8F0',
+          });
+        }
         rooms.push(
           {
             id: `RM-F${f}-LNG`,
@@ -4779,9 +5253,9 @@ export function generateProjectFromSpec(
             id: `RM-F${f}-HAL`,
             name: `Upper Stair & Study Hall F${f}`,
             floorLevel: f,
-            x: livingCenterX,
+            x: resHasCorridor ? resStudyHallX : livingCenterX,
             z: (splitZ2 + minZ) / 2,
-            width: halfW,
+            width: resHasCorridor ? resStudyHallW : halfW,
             depth: splitZ2 - minZ,
             floorFinish: 'Vitrified Tile',
             fillHex: '#E0F2FE',
@@ -4913,17 +5387,40 @@ export function generateProjectFromSpec(
         color: trimPaint,
       });
       add('ARC-DOR', {
-        name: `Dining Passage Door D-${f}B`,
+        name: f === 0 ? `Dining Passage Door D-${f}B` : `Corridor Lounge Passage Door D-${f}B`,
         discipline: 'Architectural',
         category: 'door',
         floorLevel: f,
         constructionStage: 5,
-        position: [Number((midX + livingSign * Math.min(0.95, halfW * 0.32)).toFixed(3)), baseY, splitZ2],
-        dimensions: [1.1, 2.1, 0.22],
+        position: [
+          resWalledCorridor
+            ? resCorrCenterX
+            : Number((midX + livingSign * Math.min(0.95, halfW * 0.32)).toFixed(3)),
+          baseY,
+          splitZ2,
+        ],
+        dimensions: [resWalledCorridor ? Math.min(1.05, Math.max(0.8, resCorrW - 0.14)) : 1.1, 2.1, 0.22],
         rotationY: 0,
         material: 'Teak Veneer Arch Frame',
         color: trimPaint,
       });
+      if (resWalledCorridor) {
+        const stairLandingDoorZ = Number(
+          Math.min(splitZ2 - 0.72, Math.max(splitZ + 0.55, minZ + resStairD + 0.45)).toFixed(3)
+        );
+        add('ARC-DOR', {
+          name: `Corridor to Stair & Study Door D-${f}S`,
+          discipline: 'Architectural',
+          category: 'door',
+          floorLevel: f,
+          constructionStage: 5,
+          position: [resCorrWallX, baseY, stairLandingDoorZ],
+          dimensions: [0.22, 2.1, 0.96],
+          rotationY: 0,
+          material: 'Teak Veneer Arch Frame',
+          color: trimPaint,
+        });
+      }
       if (f === 0) {
         add('ARC-DOR', {
           name: 'Kitchen Utility Door D-0K',
@@ -5323,6 +5820,19 @@ export function generateProjectFromSpec(
             color: '#F8FAFC',
             roomLabel: 'Modular Kitchen',
           });
+          add('INT-SHF', {
+            name: 'Kitchen Wall Spice & Crockery Shelf',
+            discipline: 'Interior',
+            category: 'wall_shelf',
+            floorLevel: 0,
+            constructionStage: 7,
+            position: [Number((kitX + svcInSign * (kitW * 0.22)).toFixed(3)), baseY + 1.48, Number((kitMinZ + 0.16).toFixed(3))],
+            dimensions: [Number(Math.min(0.95, kitW * 0.42).toFixed(2)), 0.72, 0.24],
+            rotationY: 0,
+            material: 'Teak & SS Kitchen Wall Shelf',
+            color: '#78350F',
+            roomLabel: 'Modular Kitchen',
+          });
           if (kitMaxZ - (kitMinZ + 0.72) >= 0.72) {
             add('INT-WSH', {
               name: 'Front-Load Automatic Washing Machine',
@@ -5427,10 +5937,24 @@ export function generateProjectFromSpec(
               roomLabel: f === 0 ? 'Master Bedroom' : `Bedroom ${f * 2}`,
             });
           }
+          add('INT-SHF', {
+            name: `${f === 0 ? 'Master Bedroom' : `Bedroom ${f * 2}`} Wall Book & Decor Shelf`,
+            discipline: 'Interior',
+            category: 'wall_shelf',
+            floorLevel: f,
+            constructionStage: 7,
+            position: [Number((svcOuterX + svcInSign * 0.16).toFixed(3)), baseY + 1.42, bedZ],
+            dimensions: [Number(Math.min(1.15, bedLenZ * 0.68).toFixed(2)), 0.74, 0.24],
+            rotationY: livingIsRight ? Math.PI / 2 : -Math.PI / 2,
+            material: 'Teak Laminate Bedroom Wall Shelf',
+            color: '#78350F',
+            roomLabel: f === 0 ? 'Master Bedroom' : `Bedroom ${f * 2}`,
+          });
 
-          // Study Desk & Chair placed in Upper Stair & Study Hall on F1+ or along Rear Cross Wall when clear
+          // Study Desk & Chair placed in Upper Stair & Study Hall on F1+ (strictly clear of 1F/2F Corridor)
           if (f > 0) {
-            const studyX = Number((midX + livingSign * 0.62).toFixed(3));
+            const studyAnchorX = resHasCorridor && resCorrW >= 1.05 ? resCorrWallX : midX;
+            const studyX = Number((studyAnchorX + livingSign * 0.72).toFixed(3));
             const studyZ = Number((splitZ2 - 0.48).toFixed(3));
             add('INT-DSK', {
               name: `Bedroom Study & Laptop Desk F${f}`,
@@ -5641,6 +6165,14 @@ export function generateProjectFromSpec(
         });
       });
 
+      const resHalfWMod = bW / 2;
+      const resStairWMod = Number(Math.min(2.05, Math.max(1.45, bW * 0.21)).toFixed(2));
+      const resMaxSafeCorrMod = resHalfWMod - resStairWMod - 0.94;
+      const actualResCorrW =
+        resMaxSafeCorrMod >= 0.96
+          ? Number(Math.min(1.42, Math.max(0.96, Math.min(resMaxSafeCorrMod, fCfg.corridorWidthM ?? resHalfWMod * 0.28))).toFixed(2))
+          : 0.95;
+
       // 4ft LED Tube Lights in rooms & production bays
       const tubePlacements: Array<{ name: string; pos: [number, number, number]; rot: number }> = largeScale
         ? [
@@ -5652,6 +6184,9 @@ export function generateProjectFromSpec(
             { name: `Kitchen 4ft LED Tube Light T${f}-1`, pos: [Number((bCenterX + resSvcSign * bW * 0.25).toFixed(3)), condY - 0.05, Number(((resSplitZ + resSplitZ2) / 2).toFixed(3))], rot: 0 },
             { name: `Bedroom 4ft LED Tube Light T${f}-2`, pos: [Number((bCenterX + resSvcSign * bW * 0.2).toFixed(3)), condY - 0.05, Number((minZ + 0.35).toFixed(3))], rot: 0 },
             { name: `Dining Wall 4ft LED Tube Light T${f}-3`, pos: [Number((resLivOuterX - resLivSign * 0.24).toFixed(3)), baseY + 2.35, Number(((minZ + resSplitZ2) / 2).toFixed(3))], rot: Math.PI / 2 },
+            ...(f >= 1 && (fCfg.hasCorridor ?? true)
+              ? [{ name: `${f === 1 ? '1F' : f === 2 ? '2F' : `F${f}`} Corridor 4ft LED Tube Light T${f}-C`, pos: [Number((bCenterX + resLivSign * (actualResCorrW / 2)).toFixed(3)), condY - 0.05, Number(((minZ + resSplitZ2) / 2).toFixed(3))] as [number, number, number], rot: Math.PI / 2 }]
+              : []),
             ...(f === 0
               ? [{ name: 'Porch / Parking 4ft LED Tube Light', pos: [Number((bCenterX + resSvcSign * bW * 0.25).toFixed(3)), condY - 0.05, Number((maxZ - 0.45).toFixed(3))] as [number, number, number], rot: 0 }]
               : []),
@@ -5955,6 +6490,45 @@ export function generateProjectFromSpec(
         color: roofPaint,
       });
     }
+  }
+
+  // ==========================================================
+  // ILLUMINATED BUILDING NAMEPLATE / SIGNBOARD (Industrial, Apartment, Hospital)
+  // ==========================================================
+  if (
+    spec.buildingType === 'Industrial Facility' ||
+    spec.buildingType === 'Apartment Block' ||
+    spec.buildingType === 'Hospital'
+  ) {
+    const isHosp = spec.buildingType === 'Hospital';
+    const isInd = spec.buildingType === 'Industrial Facility';
+    const signW = Number(
+      (isInd
+        ? Math.min(6.4, Math.max(3.6, bW * 0.42))
+        : isHosp
+          ? Math.min(5.8, Math.max(3.4, bW * 0.44))
+          : Math.min(5.2, Math.max(3.0, bW * 0.44))
+      ).toFixed(2)
+    );
+    const signH = isInd ? 0.78 : isHosp ? 0.72 : 0.68;
+    const subtitle = isHosp
+      ? 'MULTI-SPECIALITY HOSPITAL'
+      : isInd
+        ? 'INDUSTRIAL PLANT'
+        : 'RESIDENCES';
+    add('EXT-SGN', {
+      name: `${spec.projectName} Front Facade Nameplate`,
+      discipline: 'Exterior',
+      category: 'name_board',
+      floorLevel: 0,
+      constructionStage: 8,
+      position: [bCenterX, Number((roofY + 0.14).toFixed(3)), Number((maxZ + 0.28).toFixed(3))],
+      dimensions: [signW, signH, 0.14],
+      rotationY: 0,
+      material: 'ACP Illuminated Fascia Frame + Backlit 3D Acrylic Lettering',
+      color: isHosp ? '#0F766E' : isInd ? '#0284C7' : '#1E293B',
+      notes: `${spec.projectName.toUpperCase()} | ${subtitle}`,
+    });
   }
 
   // ==========================================================
@@ -6456,27 +7030,112 @@ export function generateProjectFromSpec(
       });
     });
 
-    // Rich Courtyard & Roadside Avenue Trees
+    // Rich Courtyard & Roadside Avenue Trees (validated clear of every bathroom, room, slab, and wall)
+    const treeExclusionBoxes: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [];
+    for (const rm of rooms) {
+      treeExclusionBoxes.push({
+        minX: rm.x - rm.width / 2,
+        maxX: rm.x + rm.width / 2,
+        minZ: rm.z - rm.depth / 2,
+        maxZ: rm.z + rm.depth / 2,
+      });
+    }
+    for (const el of elements) {
+      if (
+        el.category === 'wall' ||
+        el.category === 'aerocon_panel' ||
+        el.category === 'slab' ||
+        el.category === 'balcony' ||
+        el.category === 'canopy' ||
+        el.category === 'toilet' ||
+        el.category === 'car_parking' ||
+        el.category === 'industrial_machine' ||
+        el.category === 'gate' ||
+        el.category === 'stair'
+      ) {
+        treeExclusionBoxes.push({
+          minX: el.position[0] - el.dimensions[0] / 2,
+          maxX: el.position[0] + el.dimensions[0] / 2,
+          minZ: el.position[2] - el.dimensions[2] / 2,
+          maxZ: el.position[2] + el.dimensions[2] / 2,
+        });
+      }
+    }
+
+    const placedTrees: Array<{ x: number; z: number; r: number }> = [];
+    const isTreeSpotClear = (tx: number, tz: number, treeW: number): boolean => {
+      const canopyR = treeW * 0.56 + 0.42;
+      const hitsBuilding = treeExclusionBoxes.some(
+        (b) =>
+          tx + canopyR > b.minX &&
+          tx - canopyR < b.maxX &&
+          tz + canopyR > b.minZ &&
+          tz - canopyR < b.maxZ
+      );
+      if (hitsBuilding) return false;
+      const inPlotX = Math.abs(tx) <= pHalfW + 0.25;
+      const inPlotZ = Math.abs(tz) <= pHalfL + 0.25;
+      if (inPlotX && inPlotZ) {
+        if (Math.abs(tx) > pHalfW - 0.55 || Math.abs(tz) > pHalfL - 0.55) return false;
+      } else {
+        const outClearX = Math.abs(tx) >= pHalfW + canopyR * 0.85;
+        const outClearZ = Math.abs(tz) >= pHalfL + canopyR * 0.85;
+        if (!outClearX && !outClearZ) return false;
+      }
+      return !placedTrees.some((pt) => Math.hypot(tx - pt.x, tz - pt.z) < pt.r + canopyR * 0.75);
+    };
+
+    const resolveTreeSpot = (
+      preferred: [number, number, number],
+      treeW: number
+    ): [number, number, number] => {
+      const canopyR = treeW * 0.56 + 0.45;
+      const candidates: Array<[number, number, number]> = [
+        preferred,
+        [pHalfW - canopyR - 0.25, 0, pHalfL - canopyR - 0.25],
+        [-pHalfW + canopyR + 0.25, 0, pHalfL - canopyR - 0.25],
+        [pHalfW + canopyR + 0.75, 0, pHalfL * 0.35],
+        [-pHalfW - canopyR - 0.75, 0, -pHalfL * 0.45],
+        [-pHalfW - canopyR - 0.75, 0, pHalfL * 0.2],
+        [pHalfW + canopyR + 0.75, 0, -pHalfL * 0.45],
+        [-pHalfW - 2.6, 0, pHalfL + 1.5],
+        [pHalfW + 2.6, 0, pHalfL + 1.5],
+        [0, 0, -pHalfL - canopyR - 0.9],
+      ];
+      for (const cand of candidates) {
+        if (isTreeSpotClear(cand[0], cand[2], treeW)) {
+          return [Number(cand[0].toFixed(3)), cand[1], Number(cand[2].toFixed(3))];
+        }
+      }
+      // Guaranteed outside-plot green belt fallback
+      const signX = preferred[0] >= 0 ? 1 : -1;
+      const fx = Number((signX * (pHalfW + canopyR + 1.1)).toFixed(3));
+      const fz = Number(preferred[2].toFixed(3));
+      return [fx, preferred[1], fz];
+    };
+
     const treeSpecs: Array<{ name: string; pos: [number, number, number]; w: number; h: number; col: string }> = [
-      { name: 'Neem Courtyard Tree', pos: [pHalfW - 0.85, 0, pHalfL - 1.2], w: 2.2, h: 4.5, col: '#15803D' },
-      { name: 'Garden Ashoka Tree', pos: [-pHalfW + 0.85, 0, -pHalfL + 1.3], w: 1.8, h: 4.2, col: '#166534' },
-      { name: 'Roadside Avenue Gulmohar Tree #1', pos: [-pHalfW - 2.6, 0, pHalfL + 1.15], w: 2.5, h: 4.9, col: '#15803D' },
-      { name: 'Roadside Avenue Pongamia Tree #2', pos: [pHalfW + 2.6, 0, pHalfL + 1.15], w: 2.4, h: 4.7, col: '#166534' },
+      { name: 'Neem Courtyard Tree', pos: [pHalfW - 1.35, 0, pHalfL - 1.35], w: 2.0, h: 4.4, col: '#15803D' },
+      { name: 'Garden Ashoka Tree', pos: [-pHalfW - 1.65, 0, -pHalfL * 0.45], w: 1.8, h: 4.2, col: '#166534' },
+      { name: 'Roadside Avenue Gulmohar Tree #1', pos: [-pHalfW - 2.6, 0, pHalfL + 1.35], w: 2.5, h: 4.9, col: '#15803D' },
+      { name: 'Roadside Avenue Pongamia Tree #2', pos: [pHalfW + 2.6, 0, pHalfL + 1.35], w: 2.4, h: 4.7, col: '#166534' },
       ...(largeScale
         ? [
-            { name: 'Perimeter Green Belt Tree #3', pos: [-pHalfW - 1.8, 0, -pHalfL * 0.2] as [number, number, number], w: 2.6, h: 5.1, col: '#15803D' },
-            { name: 'Perimeter Green Belt Tree #4', pos: [pHalfW + 1.8, 0, pHalfL * 0.15] as [number, number, number], w: 2.5, h: 4.8, col: '#166534' },
+            { name: 'Perimeter Green Belt Tree #3', pos: [-pHalfW - 2.1, 0, -pHalfL * 0.2] as [number, number, number], w: 2.6, h: 5.1, col: '#15803D' },
+            { name: 'Perimeter Green Belt Tree #4', pos: [pHalfW + 2.1, 0, pHalfL * 0.15] as [number, number, number], w: 2.5, h: 4.8, col: '#166534' },
           ]
         : []),
     ];
     for (const tr of treeSpecs) {
+      const safePos = resolveTreeSpot(tr.pos, tr.w);
+      placedTrees.push({ x: safePos[0], z: safePos[2], r: tr.w * 0.56 + 0.42 });
       add('EXT-TRE', {
         name: tr.name,
         discipline: 'Exterior',
         category: 'tree',
         floorLevel: 0,
         constructionStage: 8,
-        position: tr.pos,
+        position: safePos,
         dimensions: [tr.w, tr.h, tr.w],
         rotationY: 0,
         material: 'Landscaping Foliage',

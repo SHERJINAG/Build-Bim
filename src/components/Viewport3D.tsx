@@ -24,14 +24,21 @@ import {
 import { floorLabel } from '../bim/units';
 import {
   buildActiveSiteCrew,
+  getActivePouringColumnElements,
+  getActivePouringSlabElements,
   getActiveSimulationStage,
   getShiftPhase,
+  getSimultaneousBuildingStates,
   getSiteStations,
+  getSlabSubPhaseStatus,
   getStageElementsChronological,
+  getStageProgressFraction,
+  getSteppedMilestoneProgress,
   getWeatherForDay,
   type ShiftPhase,
   type SimSpeed,
   type SimulatedWorker,
+  type SlabSubPhase,
   type WeatherCondition,
 } from '../bim/siteSimulation';
 import {
@@ -44,6 +51,8 @@ import {
   buildRainSystem,
   buildScaffoldingAndGreenNet,
   buildSiteWelfareAndStockpiles,
+  buildColumnShutteringAndPourSystem,
+  buildSlabShutteringAndPourSystem,
   buildTowerCraneRig,
   buildWorkerRig,
   type SiteAnimationHandles,
@@ -60,6 +69,7 @@ import {
 import {
   buildBimElementMesh,
   createProceduralTextures,
+  createSignboardTexture,
   type FloorPortal,
   type ProceduralTextures,
   type SceneDeviceAnimHandles,
@@ -87,6 +97,8 @@ interface Viewport3DProps {
   constructionPlan: ConstructionPlan;
   simPlaying: boolean;
   simSpeed: SimSpeed;
+  simLoop?: boolean;
+  onToggleSimLoop?: () => void;
   onChangeSimSpeed?: (speed: SimSpeed) => void;
   onToggleSimPlay?: () => void;
   onChangeSimProgress?: (val: number) => void;
@@ -162,9 +174,13 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       weather: WeatherCondition;
       activeStage: number;
       stageName: string;
+      subPhase: SlabSubPhase | null;
+      subPhaseLabel: string;
       crewCount: number;
       engineerCount: number;
       greenNetFixed: boolean;
+      shutteringPourActive: boolean;
+      activeBuildingsCount: number;
     }>({
       day: 1,
       totalDays: 90,
@@ -175,10 +191,15 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       weather: 'Sunny Clear',
       activeStage: 1,
       stageName: 'Site Prep & Excavation',
+      subPhase: null,
+      subPhaseLabel: 'Site Prep & Excavation',
       crewCount: 0,
       engineerCount: 0,
       greenNetFixed: false,
+      shutteringPourActive: false,
+      activeBuildingsCount: 1,
     });
+    const smoothedStageFracRef = useRef<{ stage: number; frac: number }>({ stage: 1, frac: 0.5 });
 
     const deviceStateRef = useRef<InteractiveDeviceState>(deviceState);
     deviceStateRef.current = deviceState;
@@ -736,12 +757,44 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                 i
               );
             }
-            animateConstructionProps(simHandles, weather, shift, simElapsed, dt, speedMult);
+            const subPhaseMeta = getSlabSubPhaseStatus(propsRef.current.simProgress);
+            const targetFrac = subPhaseMeta.stageFrac;
+            if (
+              smoothedStageFracRef.current.stage !== activeStage ||
+              !propsRef.current.simPlaying
+            ) {
+              smoothedStageFracRef.current.stage = activeStage;
+              smoothedStageFracRef.current.frac = targetFrac;
+            } else {
+              smoothedStageFracRef.current.frac = THREE.MathUtils.damp(
+                smoothedStageFracRef.current.frac,
+                targetFrac,
+                8.5,
+                dt
+              );
+            }
+            animateConstructionProps(
+              simHandles,
+              weather,
+              shift,
+              simElapsed,
+              dt,
+              speedMult,
+              smoothedStageFracRef.current.frac
+            );
 
             if (now - lastHudPushMs > 240) {
               lastHudPushMs = now;
-              const stMeta = SIMULATION_STAGES.find((s) => s.stage === activeStage);
+              const stMetaLoop = SIMULATION_STAGES.find((s) => s.stage === activeStage);
               const engrs = workerRigs.filter((r) => r.worker.isEngineer).length;
+              const loopStates = getSimultaneousBuildingStates(
+                propsRef.current.project,
+                propsRef.current.simProgress
+              );
+              const loopActiveBuildings = Math.max(
+                1,
+                loopStates.filter((b) => b.localProgress > 0 && b.localProgress < 100).length
+              );
               setSimHud({
                 day: currentDay,
                 totalDays,
@@ -751,10 +804,14 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                 isLunchBreak: shift.isLunchBreak,
                 weather: weather.condition,
                 activeStage,
-                stageName: stMeta?.name ?? 'Construction',
+                stageName: stMetaLoop?.name ?? 'Construction',
+                subPhase: subPhaseMeta.subPhase,
+                subPhaseLabel: subPhaseMeta.subPhaseLabel,
                 crewCount: workerRigs.length - engrs,
                 engineerCount: engrs,
                 greenNetFixed: activeStage >= 3 && activeStage < 8,
+                shutteringPourActive: activeStage === 3 || activeStage === 4,
+                activeBuildingsCount: loopActiveBuildings,
               });
             }
             renderDirty = true;
@@ -933,7 +990,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                 : createDefaultIndustrialCampus(campusCount, spec.plotWidthM, spec.plotLengthM, spec.floorHeightM))
             : [];
 
-        const staticKey = `${propsRef.current.project.id}:${propsRef.current.project.version}:${propsRef.current.lightingMode}:${campusList.length}`;
+        const staticKey = `${propsRef.current.project.id}:${propsRef.current.project.version}:${propsRef.current.lightingMode}:${campusList.length}:${campusList.length > 0 && simActive ? 'sim' : 'done'}`;
         if (staticKey === lastStaticSiteKey) {
           return;
         }
@@ -1095,125 +1152,149 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
             return mesh;
           };
 
-          for (const { cfg: nb, bnd } of boundsList) {
-            const g = new THREE.Group();
-            g.position.set(bnd.cx, 0, bnd.cz);
+          if (!simActive) {
+            for (const { cfg: nb, bnd } of boundsList) {
+              const g = new THREE.Group();
+              g.position.set(bnd.cx, 0, bnd.cz);
 
-            const w = bnd.width;
-            const l = bnd.depth;
-            const h = bnd.totalHeight;
-            const bodyMat = getCachedMat(nb.wallColor, 0.05, 0.72);
-            const roofMat = getCachedMat(nb.roofColor, 0.55, 0.42);
-            const accMat = getCachedMat(nb.roofColor, 0.2, 0.55);
+              const w = bnd.width;
+              const l = bnd.depth;
+              const h = bnd.totalHeight;
+              const bodyMat = getCachedMat(nb.wallColor, 0.05, 0.72);
+              const roofMat = getCachedMat(nb.roofColor, 0.55, 0.42);
+              const accMat = getCachedMat(nb.roofColor, 0.2, 0.55);
 
-            // Campus Plinth & Apron
-            addScaled(g, padMat, w + 3.2, 0.04, l + 3.2, 0, 0.01, 0);
-            addScaled(g, slabBandMat, w + 0.3, 0.32, l + 0.3, 0, 0.16, 0);
+              // Campus Plinth & Apron
+              addScaled(g, padMat, w + 3.2, 0.04, l + 3.2, 0, 0.01, 0);
+              addScaled(g, slabBandMat, w + 0.3, 0.32, l + 0.3, 0, 0.16, 0);
 
-            // Main Building Volume (exact floorsCount * floorHeightM)
-            addScaled(g, bodyMat, w, h, l, 0, h / 2 + 0.32, 0, true);
+              // Main Building Volume (exact floorsCount * floorHeightM)
+              addScaled(g, bodyMat, w, h, l, 0, h / 2 + 0.32, 0, true);
 
-            const isHostel = nb.kind === 'hostel_boys' || nb.kind === 'hostel_girls';
-            const isCanteen = nb.kind === 'canteen';
+              const isHostel = nb.kind === 'hostel_boys' || nb.kind === 'hostel_girls';
+              const isCanteen = nb.kind === 'canteen';
 
-            if (isHostel) {
-              // College-Style Multi-Floor Hostel: Floor Slab Bands + Recessed Balconies + Stacked Dorm Windows + Porch + OHT Tanks
-              const flWinCols = Math.max(4, Math.min(8, Math.floor(w / 2.6)));
-              for (let fl = 0; fl < bnd.floors; fl++) {
-                const flBaseY = 0.32 + fl * bnd.flH;
-                addScaled(g, slabBandMat, w + 0.24, 0.14, l + 0.24, 0, flBaseY + bnd.flH, 0);
+              if (isHostel) {
+                const flWinCols = Math.max(4, Math.min(8, Math.floor(w / 2.6)));
+                for (let fl = 0; fl < bnd.floors; fl++) {
+                  const flBaseY = 0.32 + fl * bnd.flH;
+                  addScaled(g, slabBandMat, w + 0.24, 0.14, l + 0.24, 0, flBaseY + bnd.flH, 0);
 
-                // Stacked dorm windows along front & rear elevations
-                for (let wc = 0; wc < flWinCols; wc++) {
-                  const wx = -w * 0.4 + ((w * 0.8) * wc) / Math.max(1, flWinCols - 1);
-                  addScaled(g, winMat, 1.35, 1.25, 0.14, wx, flBaseY + 1.45, l / 2 + 0.04);
-                  addScaled(g, winMat, 1.35, 1.25, 0.14, wx, flBaseY + 1.45, -l / 2 - 0.04);
+                  for (let wc = 0; wc < flWinCols; wc++) {
+                    const wx = -w * 0.4 + ((w * 0.8) * wc) / Math.max(1, flWinCols - 1);
+                    addScaled(g, winMat, 1.35, 1.25, 0.14, wx, flBaseY + 1.45, l / 2 + 0.04);
+                    addScaled(g, winMat, 1.35, 1.25, 0.14, wx, flBaseY + 1.45, -l / 2 - 0.04);
+                  }
+
+                  if (fl >= 1) {
+                    addScaled(g, slabBandMat, w * 0.84, 0.16, 1.15, 0, flBaseY + 0.04, l / 2 + 0.55);
+                    addScaled(g, railMat, w * 0.84, 0.95, 0.06, 0, flBaseY + 0.58, l / 2 + 1.08);
+                  }
                 }
 
-                // Continuous College Hostel Corridor Balcony + Glass/MS Railing on Upper Floors
-                if (fl >= 1) {
-                  addScaled(g, slabBandMat, w * 0.84, 0.16, 1.15, 0, flBaseY + 0.04, l / 2 + 0.55);
-                  addScaled(g, railMat, w * 0.84, 0.95, 0.06, 0, flBaseY + 0.58, l / 2 + 1.08);
+                addScaled(g, accMat, Math.min(4.8, w * 0.3), 0.24, 2.2, 0, Math.min(3.1, bnd.flH * 0.9), l / 2 + 1.05);
+                addScaled(g, steelMat, 2.2, 2.35, 2.6, -w * 0.34, h + 1.48, -l * 0.25);
+                addScaled(g, accMat, w + 0.35, 0.9, 0.18, 0, h + 0.77, l / 2 + 0.12);
+                for (const tx of [w * 0.25, w * 0.36]) {
+                  const tank = new THREE.Mesh(tankCylGeo, tankMat);
+                  tank.position.set(tx, h + 1.05, -l * 0.28);
+                  g.add(tank);
+                }
+              } else if (isCanteen) {
+                addScaled(g, warmCanteenGlass, w * 0.72, Math.min(2.6, h * 0.65), 0.18, 0, h * 0.45 + 0.32, l / 2 + 0.05);
+                addScaled(g, accMat, w * 0.82, 0.22, 2.5, 0, Math.min(3.3, h * 0.78), l / 2 + 1.25);
+                for (const px of [-w * 0.36, 0, w * 0.36]) {
+                  addScaled(g, steelMat, 0.22, Math.min(3.2, h * 0.76), 0.22, px, Math.min(1.6, h * 0.38), l / 2 + 2.35);
+                }
+              } else {
+                addScaled(g, accMat, w + 0.14, 0.46, l + 0.14, 0, h + 0.12, 0);
+                const shutter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(4.2, w * 0.24), Math.min(3.6, h * 0.72), 0.24), shutMat);
+                shutter.position.set(0, Math.min(1.8, h * 0.36) + 0.32, l / 2 + 0.04);
+                g.add(shutter);
+                for (const wx of [-w * 0.3, w * 0.3]) {
+                  addScaled(g, winMat, Math.min(2.6, w * 0.18), 1.35, 0.18, wx, Math.min(h * 0.72, 3.8), l / 2 + 0.04);
                 }
               }
 
-              // Grand Hostel Entrance Porch Canopy + Central Staircase Mumty + Dual Rooftop OHT Tanks
-              addScaled(g, accMat, Math.min(4.8, w * 0.3), 0.24, 2.2, 0, Math.min(3.1, bnd.flH * 0.9), l / 2 + 1.05);
-              addScaled(g, steelMat, 2.2, 2.35, 2.6, -w * 0.34, h + 1.48, -l * 0.25);
-              addScaled(g, accMat, w + 0.35, 0.9, 0.18, 0, h + 0.77, l / 2 + 0.12);
-              for (const tx of [w * 0.25, w * 0.36]) {
-                const tank = new THREE.Mesh(tankCylGeo, tankMat);
-                tank.position.set(tx, h + 1.05, -l * 0.28);
-                g.add(tank);
+              if (nb.pebEnabled) {
+                const bayCount = Math.max(3, Math.min(6, Math.round(l / 5.5)));
+                for (let bi = 0; bi < bayCount; bi++) {
+                  const bz = -l / 2 + (l * bi) / Math.max(1, bayCount - 1);
+                  addScaled(g, steelMat, 0.22, h, 0.26, -w / 2 - 0.06, h / 2 + 0.32, bz);
+                  addScaled(g, steelMat, 0.22, h, 0.26, w / 2 + 0.06, h / 2 + 0.32, bz);
+                }
+                const pebRise = Math.min(2.6, Math.max(1.3, w * 0.12));
+                const gableShape = new THREE.Shape();
+                gableShape.moveTo(-w / 2 - 0.25, 0);
+                gableShape.lineTo(0, pebRise);
+                gableShape.lineTo(w / 2 + 0.25, 0);
+                gableShape.lineTo(w / 2 + 0.25, 0.16);
+                gableShape.lineTo(0, pebRise + 0.16);
+                gableShape.lineTo(-w / 2 - 0.25, 0.16);
+                gableShape.closePath();
+                const rGeo = new THREE.ExtrudeGeometry(gableShape, { depth: l + 0.35, bevelEnabled: false });
+                rGeo.translate(0, h + 0.32, -(l + 0.35) / 2);
+                const rMesh = new THREE.Mesh(rGeo, roofMat);
+                if (!isSoftwareGl) rMesh.castShadow = true;
+                g.add(rMesh);
+
+                for (const vz of [-l * 0.26, 0, l * 0.26]) {
+                  const vent = new THREE.Mesh(ventGeo, ventMat);
+                  vent.scale.set(1, 0.72, 1);
+                  vent.position.set(0, h + 0.32 + pebRise + 0.32, vz);
+                  g.add(vent);
+                }
               }
-            } else if (isCanteen) {
-              // Industrial Canteen & Workers Mess Hall: Wide Glazed Curtain Front + Dining Canopy + Ridge Extractors
-              addScaled(g, warmCanteenGlass, w * 0.72, Math.min(2.6, h * 0.65), 0.18, 0, h * 0.45 + 0.32, l / 2 + 0.05);
-              addScaled(g, accMat, w * 0.82, 0.22, 2.5, 0, Math.min(3.3, h * 0.78), l / 2 + 1.25);
-              for (const px of [-w * 0.36, 0, w * 0.36]) {
-                addScaled(g, steelMat, 0.22, Math.min(3.2, h * 0.76), 0.22, px, Math.min(1.6, h * 0.38), l / 2 + 2.35);
-              }
-            } else {
-              // PEB / Industrial Shed / Warehouse / Admin Bay
-              addScaled(g, accMat, w + 0.14, 0.46, l + 0.14, 0, h + 0.12, 0);
-              const shutter = new THREE.Mesh(new THREE.BoxGeometry(Math.min(4.2, w * 0.24), Math.min(3.6, h * 0.72), 0.24), shutMat);
-              shutter.position.set(0, Math.min(1.8, h * 0.36) + 0.32, l / 2 + 0.04);
-              g.add(shutter);
-              for (const wx of [-w * 0.3, w * 0.3]) {
-                addScaled(g, winMat, Math.min(2.6, w * 0.18), 1.35, 0.18, wx, Math.min(h * 0.72, 3.8), l / 2 + 0.04);
-              }
+
+              // Illuminated Campus Building Nameplate on Front Facade / Parapet
+              const signW = Math.min(4.6, Math.max(2.6, w * 0.38));
+              const signH = 0.64;
+              const signY = isHostel ? h + 1.05 : isCanteen ? Math.min(3.75, h * 0.88) : Math.min(h + 0.25, h * 0.88 + 0.55);
+              const signZ = l / 2 + (isCanteen ? 1.32 : 0.22);
+              const signSub = isHostel
+                ? nb.kind === 'hostel_girls'
+                  ? 'LADIES HOSTEL BLOCK'
+                  : 'MENS HOSTEL BLOCK'
+                : isCanteen
+                  ? 'INDUSTRIAL CANTEEN & MESS'
+                  : 'INDUSTRIAL ESTATE UNIT';
+              const signTheme: 'hospital' | 'industrial' | 'apartment' = isHostel
+                ? 'apartment'
+                : isCanteen
+                  ? 'hospital'
+                  : 'industrial';
+              const signTex = createSignboardTexture(nb.name, signSub, signTheme, textures.maxAnisotropy);
+              const signFaceMat = new THREE.MeshStandardMaterial({
+                map: signTex,
+                emissiveMap: signTex,
+                emissive: new THREE.Color('#FFFFFF'),
+                emissiveIntensity: isNight ? 1.1 : 0.38,
+                roughness: 0.22,
+              });
+              addScaled(g, steelMat, signW + 0.1, signH + 0.1, 0.14, 0, signY, signZ);
+              const signFace = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), signFaceMat);
+              signFace.position.set(0, signY, signZ + 0.08);
+              g.add(signFace);
+
+              const cwW = w + 3.0;
+              const cwL = l + 3.0;
+              addScaled(g, cmpMat, cwW, 1.35, 0.18, 0, 0.67, -cwL / 2);
+              addScaled(g, cmpMat, 0.18, 1.35, cwL, -cwW / 2, 0.67, 0);
+              addScaled(g, cmpMat, 0.18, 1.35, cwL, cwW / 2, 0.67, 0);
+
+              const pole = new THREE.Mesh(poleGeo, lampPoleMat);
+              pole.position.set(cwW * 0.34, 2.4, cwL / 2 + 0.8);
+              const bulb = new THREE.Mesh(unitBox, lampGlowMat);
+              bulb.scale.set(0.28, 0.08, 0.48);
+              bulb.position.set(cwW * 0.34, 4.75, cwL / 2 + 1.0);
+              const trTrunk = new THREE.Mesh(trunkGeo, trunkMat);
+              trTrunk.position.set(-cwW * 0.34, 1.0, cwL / 2 + 0.8);
+              const trCanopy = new THREE.Mesh(canopyGeo, leafMat);
+              trCanopy.position.set(-cwW * 0.34, 2.8, cwL / 2 + 0.8);
+              g.add(pole, bulb, trTrunk, trCanopy);
+
+              siteGroup.add(g);
             }
-
-            // PEB Tapered Steel Pilasters + Gable/Barrel Galvalume Roof + Ridge Turbo Ventilators
-            if (nb.pebEnabled) {
-              const bayCount = Math.max(3, Math.min(6, Math.round(l / 5.5)));
-              for (let bi = 0; bi < bayCount; bi++) {
-                const bz = -l / 2 + (l * bi) / Math.max(1, bayCount - 1);
-                addScaled(g, steelMat, 0.22, h, 0.26, -w / 2 - 0.06, h / 2 + 0.32, bz);
-                addScaled(g, steelMat, 0.22, h, 0.26, w / 2 + 0.06, h / 2 + 0.32, bz);
-              }
-              const pebRise = Math.min(2.6, Math.max(1.3, w * 0.12));
-              const gableShape = new THREE.Shape();
-              gableShape.moveTo(-w / 2 - 0.25, 0);
-              gableShape.lineTo(0, pebRise);
-              gableShape.lineTo(w / 2 + 0.25, 0);
-              gableShape.lineTo(w / 2 + 0.25, 0.16);
-              gableShape.lineTo(0, pebRise + 0.16);
-              gableShape.lineTo(-w / 2 - 0.25, 0.16);
-              gableShape.closePath();
-              const rGeo = new THREE.ExtrudeGeometry(gableShape, { depth: l + 0.35, bevelEnabled: false });
-              rGeo.translate(0, h + 0.32, -(l + 0.35) / 2);
-              const rMesh = new THREE.Mesh(rGeo, roofMat);
-              if (!isSoftwareGl) rMesh.castShadow = true;
-              g.add(rMesh);
-
-              for (const vz of [-l * 0.26, 0, l * 0.26]) {
-                const vent = new THREE.Mesh(ventGeo, ventMat);
-                vent.scale.set(1, 0.72, 1);
-                vent.position.set(0, h + 0.32 + pebRise + 0.32, vz);
-                g.add(vent);
-              }
-            }
-
-            // Perimeter Campus Wall + Avenue Street Lamp + Neem/Gulmohar Tree
-            const cwW = w + 3.0;
-            const cwL = l + 3.0;
-            addScaled(g, cmpMat, cwW, 1.35, 0.18, 0, 0.67, -cwL / 2);
-            addScaled(g, cmpMat, 0.18, 1.35, cwL, -cwW / 2, 0.67, 0);
-            addScaled(g, cmpMat, 0.18, 1.35, cwL, cwW / 2, 0.67, 0);
-
-            const pole = new THREE.Mesh(poleGeo, lampPoleMat);
-            pole.position.set(cwW * 0.34, 2.4, cwL / 2 + 0.8);
-            const bulb = new THREE.Mesh(unitBox, lampGlowMat);
-            bulb.scale.set(0.28, 0.08, 0.48);
-            bulb.position.set(cwW * 0.34, 4.75, cwL / 2 + 1.0);
-            const trTrunk = new THREE.Mesh(trunkGeo, trunkMat);
-            trTrunk.position.set(-cwW * 0.34, 1.0, cwL / 2 + 0.8);
-            const trCanopy = new THREE.Mesh(canopyGeo, leafMat);
-            trCanopy.position.set(-cwW * 0.34, 2.8, cwL / 2 + 0.8);
-            g.add(pole, bulb, trTrunk, trCanopy);
-
-            siteGroup.add(g);
           }
         }
 
@@ -1237,7 +1318,15 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           propsRef.current.lightingMode === 'night'
         );
         const stMeta = SIMULATION_STAGES.find((s) => s.stage === activeStage);
+        const subMeta = getSlabSubPhaseStatus(propsRef.current.simProgress);
         const engrs = workerRigs.filter((r) => r.worker.isEngineer).length;
+        const simPct = propsRef.current.simProgress;
+        const simIsActive = simPct < 100 || propsRef.current.simPlaying;
+        const buildingStates = getSimultaneousBuildingStates(propsRef.current.project, simPct);
+        const activeBuildingsCount = simIsActive
+          ? Math.max(1, buildingStates.filter((b) => b.localProgress > 0 && b.localProgress < 100).length)
+          : buildingStates.length;
+
         setSimHud({
           day: currentDay,
           totalDays,
@@ -1248,19 +1337,33 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           weather: weather.condition,
           activeStage,
           stageName: stMeta?.name ?? 'Construction',
+          subPhase: subMeta.subPhase,
+          subPhaseLabel: subMeta.subPhaseLabel,
           crewCount: workerRigs.length - engrs,
           engineerCount: engrs,
           greenNetFixed: activeStage >= 3 && activeStage < 8,
+          shutteringPourActive: activeStage === 3 || activeStage === 4,
+          activeBuildingsCount,
         });
       };
 
-      const rebuildConstructionSite = (activeStage: number, simActive: boolean) => {
-        const { project, constructionPlan, lightingMode } = propsRef.current;
+      const rebuildConstructionSite = (activeStage: number, simActive: boolean, stageFrac = 0.5) => {
+        const { project, constructionPlan, lightingMode, simProgress, simSpeed } = propsRef.current;
+        const totalDays = Math.max(1, constructionPlan.totalDurationDays);
+        const currentDay = Math.max(1, Math.ceil((Math.max(1, simProgress) / 100) * totalDays));
+        const shiftNow = getShiftPhase(simTimeHoursRef.current);
+        const weatherNow = getWeatherForDay(currentDay, simTimeHoursRef.current, lightingMode === 'night');
+        const simBucket = Math.floor(simProgress / 2) * 2;
+        const isNight = lightingMode === 'night';
+
         const simSiteKey = simActive
-          ? `${project.id}:${project.version}:${activeStage}:${lightingMode}:${constructionPlan.totalDurationDays}`
+          ? `${project.id}:${project.version}:${activeStage}:${simBucket}:${lightingMode}:${constructionPlan.totalDurationDays}`
           : 'inactive';
         if (simSiteKey === lastSimSiteKey) {
-          if (simActive) pushSimHud(activeStage);
+          if (simActive) {
+            animateConstructionProps(simHandles, weatherNow, shiftNow, simElapsed, 0, simSpeed || 1, stageFrac);
+            pushSimHud(activeStage);
+          }
           return;
         }
         lastSimSiteKey = simSiteKey;
@@ -1281,8 +1384,14 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         // 1. Site Welfare (Hydration Water Drums & Canteen Rest Tent) + Material Stockpiles
         simSiteGroup.add(buildSiteWelfareAndStockpiles(project));
 
-        // 2. Tubular MS Scaffolding & Fixed Green Safety Net around active floors (Stages 3..7)
+        // 2. Double-Row MS Cuplock Scaffolding, Catwalk Planks, X-Bracing & Fixed Green Safety Net (Stages 3..7)
         simSiteGroup.add(buildScaffoldingAndGreenNet(project, activeStage, isSoftwareGl, simHandles));
+
+        // 2b. Slab Shuttering Plywood, MS Acro-Props, Fe500 Rebar Mesh & Concrete Pump Pouring System (Stages 3..4)
+        simSiteGroup.add(buildSlabShutteringAndPourSystem(project, activeStage, isSoftwareGl, simHandles));
+
+        // 2c. Column Rebar Cages, Inspection Shuttering Boxes, Tremie Pour Hopper & Hessian Curing Wraps (Stages 3..4)
+        simSiteGroup.add(buildColumnShutteringAndPourSystem(project, activeStage, isSoftwareGl, simHandles));
 
         // 3. Stage-Specific Construction Vehicles & Visiting Engineer Site SUV
         if (activeStage <= 2) {
@@ -1323,13 +1432,189 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         // 4. Monsoon Rain Particle System
         simSiteGroup.add(buildRainSystem(project.spec.plotWidthM, project.spec.plotLengthM, simHandles));
 
-        // 5. Ordered Stage Crew + Regular Visiting Engineers
-        const crewList = buildActiveSiteCrew(project, constructionPlan, activeStage);
+        // 4b. Simultaneous Non-Linear Campus Multi-Building Progressive Construction (Industrial Estate)
+        const buildingWaves = getSimultaneousBuildingStates(project, simProgress);
+        const campusWaves = buildingWaves.filter((b) => b.id !== 'MAIN-BLD');
+        if (campusWaves.length > 0) {
+          const uBox = new THREE.BoxGeometry(1, 1, 1);
+          const excMat = new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.94 });
+          const concMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.78 });
+          const shutPlyMat = new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.75 });
+          const propSteelMat = new THREE.MeshStandardMaterial({ color: '#0369A1', roughness: 0.4, metalness: 0.65 });
+          const rebarMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.45, metalness: 0.65 });
+          const colSteelMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.36, metalness: 0.72 });
+          const winGlassMat = new THREE.MeshStandardMaterial({
+            color: isNight ? '#FDE68A' : '#38BDF8',
+            emissive: new THREE.Color(isNight ? '#F59E0B' : '#000000'),
+            emissiveIntensity: isNight ? 0.85 : 0,
+            roughness: 0.15,
+          });
+          const addB = (
+            parent: THREE.Group,
+            mat: THREE.Material,
+            sx: number,
+            sy: number,
+            sz: number,
+            px: number,
+            py: number,
+            pz: number
+          ) => {
+            const m = new THREE.Mesh(uBox, mat);
+            m.scale.set(sx, sy, sz);
+            m.position.set(px, py, pz);
+            parent.add(m);
+          };
+
+          for (const wave of campusWaves) {
+            const g = new THREE.Group();
+            g.position.set(wave.cx, 0, wave.cz);
+            const w = wave.width;
+            const l = wave.depth;
+            const st = wave.activeStage;
+            const totalH = wave.floors * wave.floorH;
+            const isHostel = wave.kind === 'hostel_boys' || wave.kind === 'hostel_girls';
+            const isCanteen = wave.kind === 'canteen';
+
+            if (st === 0) {
+              // Staked plot pad awaiting wave mobilization
+              addB(g, excMat, w * 0.92, 0.04, l * 0.92, 0, 0.02, 0);
+              for (const sx of [-w * 0.46, w * 0.46]) {
+                for (const sz of [-l * 0.46, l * 0.46]) {
+                  addB(g, shutPlyMat, 0.16, 0.85, 0.16, sx, 0.42, sz);
+                }
+              }
+            } else {
+              // Stage 1+: Soil excavation pit bed -> Stage 2+: Plinth slab & column footings
+              if (st === 1) {
+                addB(g, excMat, w + 1.2, 0.08, l + 1.2, 0, 0.03, 0);
+                addB(g, shutPlyMat, w + 1.6, 0.12, 0.12, 0, 0.55, l / 2 + 0.8);
+              }
+              if (st >= 2) {
+                addB(g, concMat, w + 0.3, 0.32, l + 0.3, 0, 0.16, 0);
+              }
+
+              // Stages 3..4+: Rising RCC/Steel Columns + Active Pouring Shuttering Decks + Acro-Props
+              if (st >= 3) {
+                const maxColFl = st === 3 ? 1 : wave.floors;
+                const colRows = 3;
+                const colCols = 3;
+                for (let fl = 0; fl < maxColFl; fl++) {
+                  const flBaseY = 0.32 + fl * wave.floorH;
+                  const flDone = st > 4 || (st === 4 && fl < maxColFl - 1) || wave.stageFrac >= 0.65;
+                  const flH = flDone ? wave.floorH : Math.max(0.6, wave.floorH * wave.stageFrac * 1.25);
+
+                  for (let ci = 0; ci < colCols; ci++) {
+                    for (let cj = 0; cj < colRows; cj++) {
+                      const cxPos = -w * 0.44 + ((w * 0.88) * ci) / (colCols - 1);
+                      const czPos = -l * 0.44 + ((l * 0.88) * cj) / (colRows - 1);
+                      addB(g, colSteelMat, 0.32, flH, 0.32, cxPos, flBaseY + flH / 2, czPos);
+                      if (st <= 4 && !flDone) {
+                        addB(g, rebarMat, 0.24, wave.floorH * 0.96, 0.24, cxPos, flBaseY + wave.floorH * 0.48, czPos);
+                      }
+                    }
+                  }
+
+                  // Slab shuttering / pouring / cured deck at top of each floor
+                  if (st === 3 || (st === 4 && fl === maxColFl - 1 && wave.stageFrac < 0.75)) {
+                    // Shuttering plywood + slender MS Acro-Prop jacks beneath active pour
+                    addB(g, shutPlyMat, w + 0.18, 0.12, l + 0.18, 0, flBaseY + wave.floorH - 0.12, 0);
+                    for (const px of [-w * 0.26, 0, w * 0.26]) {
+                      for (const pz of [-l * 0.26, 0, l * 0.26]) {
+                        addB(g, propSteelMat, 0.06, wave.floorH - 0.14, 0.06, px, flBaseY + (wave.floorH - 0.14) / 2, pz);
+                      }
+                    }
+                  } else {
+                    addB(g, concMat, w + 0.24, 0.15, l + 0.24, 0, flBaseY + wave.floorH, 0);
+                  }
+                }
+              }
+
+              // Stage 5+: Masonry / Cladding Envelope Walls & PEB Gable Roof
+              if (st >= 5) {
+                const wallFrac = st === 5 ? Math.max(0.25, wave.stageFrac) : 1;
+                const fillH = totalH * wallFrac;
+                const wallMat = new THREE.MeshStandardMaterial({ color: wave.wallColor, roughness: 0.72 });
+                addB(g, wallMat, w, fillH, l, 0, 0.32 + fillH / 2, 0);
+
+                if (wave.pebEnabled && (st > 5 || wave.stageFrac >= 0.45)) {
+                  const pebRise = Math.min(2.6, Math.max(1.3, w * 0.12));
+                  const gableShape = new THREE.Shape();
+                  gableShape.moveTo(-w / 2 - 0.25, 0);
+                  gableShape.lineTo(0, pebRise);
+                  gableShape.lineTo(w / 2 + 0.25, 0);
+                  gableShape.lineTo(w / 2 + 0.25, 0.16);
+                  gableShape.lineTo(0, pebRise + 0.16);
+                  gableShape.lineTo(-w / 2 - 0.25, 0.16);
+                  gableShape.closePath();
+                  const rGeo = new THREE.ExtrudeGeometry(gableShape, { depth: l + 0.35, bevelEnabled: false });
+                  rGeo.translate(0, totalH + 0.32, -(l + 0.35) / 2);
+                  const rMesh = new THREE.Mesh(
+                    rGeo,
+                    new THREE.MeshStandardMaterial({ color: wave.roofColor, roughness: 0.42, metalness: 0.5 })
+                  );
+                  g.add(rMesh);
+                }
+              }
+
+              // Stage 6..8: Windows, Shutters, Hostel Balconies & Illuminated Campus Nameplate
+              if (st >= 6) {
+                if (isHostel) {
+                  for (let fl = 1; fl < wave.floors; fl++) {
+                    const fy = 0.32 + fl * wave.floorH;
+                    addB(g, concMat, w * 0.84, 0.16, 1.15, 0, fy + 0.04, l / 2 + 0.55);
+                  }
+                } else {
+                  addB(g, winGlassMat, Math.min(2.6, w * 0.22), 1.35, 0.16, -w * 0.28, Math.min(totalH * 0.7, 3.6), l / 2 + 0.06);
+                  addB(g, winGlassMat, Math.min(2.6, w * 0.22), 1.35, 0.16, w * 0.28, Math.min(totalH * 0.7, 3.6), l / 2 + 0.06);
+                }
+              }
+
+              if (st >= 8) {
+                const signW = Math.min(4.6, Math.max(2.6, w * 0.38));
+                const signH = 0.64;
+                const signY = isHostel ? totalH + 1.05 : isCanteen ? Math.min(3.75, totalH * 0.88) : Math.min(totalH + 0.25, totalH * 0.88 + 0.55);
+                const signZ = l / 2 + (isCanteen ? 1.32 : 0.22);
+                const signSub = isHostel
+                  ? wave.kind === 'hostel_girls'
+                    ? 'LADIES HOSTEL BLOCK'
+                    : 'MENS HOSTEL BLOCK'
+                  : isCanteen
+                    ? 'INDUSTRIAL CANTEEN & MESS'
+                    : 'INDUSTRIAL ESTATE UNIT';
+                const signTheme: 'hospital' | 'industrial' | 'apartment' = isHostel
+                  ? 'apartment'
+                  : isCanteen
+                    ? 'hospital'
+                    : 'industrial';
+                const signTex = createSignboardTexture(wave.name, signSub, signTheme, textures.maxAnisotropy);
+                const signMat = new THREE.MeshStandardMaterial({
+                  map: signTex,
+                  emissiveMap: signTex,
+                  emissive: new THREE.Color('#FFFFFF'),
+                  emissiveIntensity: isNight ? 1.1 : 0.38,
+                  roughness: 0.22,
+                });
+                addB(g, colSteelMat, signW + 0.1, signH + 0.1, 0.14, 0, signY, signZ);
+                const face = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), signMat);
+                face.position.set(0, signY, signZ + 0.08);
+                g.add(face);
+              }
+            }
+
+            simSiteGroup.add(g);
+          }
+        }
+
+        // 5. Ordered Stage Crew + Regular Visiting Engineers (scaled across parallel campus sites!)
+        const crewList = buildActiveSiteCrew(project, constructionPlan, activeStage, simProgress);
         crewList.forEach((w, idx) => {
           const rig = buildWorkerRig(w, w.id === selectedWorkerIdRef.current, isSoftwareGl, idx);
           workerRigs.push(rig);
           simSiteGroup.add(rig.root);
         });
+
+        // Apply initial pour-front & nozzle alignment immediately
+        animateConstructionProps(simHandles, weatherNow, shiftNow, simElapsed, 0, simSpeed || 1, stageFrac);
 
         // Keep selectedWorker pointing to matching active crew member if still on site
         if (selectedWorkerIdRef.current) {
@@ -1383,17 +1668,30 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
             : [];
         const stageOrderIndex = new Map<string, number>();
         orderedStageEls.forEach((item, idx) => stageOrderIndex.set(item.bimId, idx));
-        const stMeta = SIMULATION_STAGES.find((s) => s.stage === activeStage);
-        const stageFrac = stMeta
-          ? Math.max(
-              0.04,
-              Math.min(
-                1,
-                (simProgress - stMeta.progressStart) /
-                  Math.max(1, stMeta.progressEnd - stMeta.progressStart)
-              )
-            )
-          : 1;
+        const stageFrac = getStageProgressFraction(simProgress, activeStage);
+        const activeSlabElements =
+          simProgress < 100 && (activeStage === 3 || activeStage === 4)
+            ? getActivePouringSlabElements(project, activeStage)
+            : [];
+        const maxActiveSlabRank = activeSlabElements.length
+          ? Math.max(...activeSlabElements.map((s) => (s.floorLevel === 99 ? 99 : s.floorLevel)))
+          : -1;
+        const hiddenShutteringSlabIds = new Set(
+          stageFrac < 0.78
+            ? activeSlabElements
+                .filter((s) => (s.floorLevel === 99 ? 99 : s.floorLevel) === maxActiveSlabRank)
+                .map((s) => s.bimId)
+            : []
+        );
+        const activeColumnElements =
+          simProgress < 100 && (activeStage === 3 || activeStage === 4)
+            ? getActivePouringColumnElements(project, activeStage)
+            : [];
+        const hiddenShutteringColumnIds = new Set(
+          stageFrac < 0.78 ? activeColumnElements.map((c) => c.bimId) : []
+        );
+        const activeSlabIdSet = new Set(activeSlabElements.map((s) => s.bimId));
+        const activeColumnIdSet = new Set(activeColumnElements.map((c) => c.bimId));
 
         const portalsByFloor = new Map<number, FloorPortal[]>();
         for (const el of project.elements) {
@@ -1424,17 +1722,28 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         for (const el of project.elements) {
           if (!visibleDisciplines[el.discipline]) continue;
           if (floorFilter !== 'all' && el.floorLevel !== floorFilter) continue;
-          if (el.concealed && !effectiveXray) continue;
+          const preMasonryColumnVisible =
+            el.category === 'column' && simProgress < 100 && activeStage <= 4;
+          if (el.concealed && !effectiveXray && !preMasonryColumnVisible) continue;
           if (simProgress < 100 && el.constructionStage > activeStage) continue;
+          if (hiddenShutteringSlabIds.has(el.bimId)) continue;
+          if (hiddenShutteringColumnIds.has(el.bimId)) continue;
 
           let activeElScaleY = 1;
           if (simProgress < 100 && el.constructionStage === activeStage) {
-            const totalInStage = Math.max(1, orderedStageEls.length);
-            const idx = stageOrderIndex.get(el.bimId) ?? 0;
-            const itemStart = (idx / totalInStage) * 0.88;
-            const itemEnd = Math.min(1, itemStart + 0.16);
-            if (stageFrac < itemStart) continue;
-            activeElScaleY = Math.max(0.18, Math.min(1, (stageFrac - itemStart) / Math.max(0.05, itemEnd - itemStart)));
+            if (
+              stageFrac >= 0.78 &&
+              (activeSlabIdSet.has(el.bimId) || activeColumnIdSet.has(el.bimId))
+            ) {
+              activeElScaleY = 1;
+            } else {
+              const totalInStage = Math.max(1, orderedStageEls.length);
+              const idx = stageOrderIndex.get(el.bimId) ?? 0;
+              const itemStart = (idx / totalInStage) * 0.88;
+              const itemEnd = Math.min(1, itemStart + 0.16);
+              if (stageFrac < itemStart) continue;
+              activeElScaleY = Math.max(0.18, Math.min(1, (stageFrac - itemStart) / Math.max(0.05, itemEnd - itemStart)));
+            }
           }
 
           const isSelected = el.bimId === selectedId;
@@ -1469,7 +1778,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         }
 
         deviceAnimHandlesRef.current = nextAnimHandles;
-        rebuildConstructionSite(activeStage, simActive);
+        rebuildConstructionSite(activeStage, simActive, stageFrac);
 
         if (showClashes && clashes.length > 0) {
           const clashMat = new THREE.MeshBasicMaterial({
@@ -1905,6 +2214,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         <div
           ref={mountRef}
           data-testid="bim-3d-canvas"
+          data-mep-structure={props.mepStructureView ? 'on' : 'off'}
           className={`w-full h-full ${props.walkMode ? 'cursor-crosshair' : ''}`}
         />
 
@@ -1929,6 +2239,56 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                   {props.simPlaying ? 'Pause' : 'Play'}
                 </button>
               )}
+              {props.onToggleSimLoop && (
+                <button
+                  type="button"
+                  onClick={props.onToggleSimLoop}
+                  aria-pressed={Boolean(props.simLoop)}
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded border ${
+                    props.simLoop
+                      ? 'bg-emerald-600 border-emerald-400 text-white'
+                      : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  Loop: {props.simLoop ? 'ON' : 'OFF'}
+                </button>
+              )}
+              {props.onChangeSimProgress && (
+                <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    aria-label="Previous simulation milestone"
+                    onClick={() =>
+                      props.onChangeSimProgress?.(
+                        getSteppedMilestoneProgress(
+                          props.simProgress,
+                          'prev',
+                          Boolean(props.simLoop)
+                        )
+                      )
+                    }
+                    className="px-1.5 py-0.5 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700"
+                  >
+                    ◀ Prev
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next simulation milestone"
+                    onClick={() =>
+                      props.onChangeSimProgress?.(
+                        getSteppedMilestoneProgress(
+                          props.simProgress,
+                          'next',
+                          Boolean(props.simLoop)
+                        )
+                      )
+                    }
+                    className="px-1.5 py-0.5 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700"
+                  >
+                    Next ▶
+                  </button>
+                </div>
+              )}
               <div className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded">
                 {([1, 2, 5] as SimSpeed[]).map((spd) => (
                   <button
@@ -1949,6 +2309,20 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                 Day {simHud.day}/{simHud.totalDays}
               </span>
               <span className="font-mono text-slate-300">{simHud.timeText}</span>
+              {simHud.subPhase && (
+                <span
+                  data-testid="hud-slab-subphase"
+                  className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border ${
+                    simHud.subPhase === 'shuttering'
+                      ? 'bg-amber-600/30 border-amber-400/50 text-amber-200'
+                      : simHud.subPhase === 'pouring'
+                        ? 'bg-orange-600/35 border-orange-400/50 text-orange-200'
+                        : 'bg-cyan-600/35 border-cyan-400/50 text-cyan-200'
+                  }`}
+                >
+                  {simHud.subPhaseLabel}
+                </span>
+              )}
               <span
                 className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${
                   simHud.isLunchBreak
@@ -1964,10 +2338,11 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                 {simHud.weather}
               </span>
               <span className="hidden sm:inline text-slate-300 text-[11px]">
-                S{simHud.activeStage}: {simHud.stageName} ·{' '}
+                S{simHud.activeStage}: {simHud.stageName}
+                {simHud.activeBuildingsCount > 1 ? ` · ${simHud.activeBuildingsCount} Bldgs Concurrent` : ''} ·{' '}
                 <strong className="text-white">{simHud.crewCount} Workers</strong> +{' '}
                 <strong className="text-sky-300">{simHud.engineerCount} Engr</strong>
-                {simHud.greenNetFixed ? ' · Green Net Fixed' : ''}
+                {simHud.greenNetFixed ? ' · Cuplock Scaffold + Green Net' : ''}
               </span>
             </div>
 

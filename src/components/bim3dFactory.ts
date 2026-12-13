@@ -20,6 +20,7 @@ export interface ProceduralTextures {
   concreteBump: THREE.CanvasTexture;
   paver: THREE.CanvasTexture;
   wood: THREE.CanvasTexture;
+  maxAnisotropy: number;
 }
 
 export function createProceduralTextures(maxAnisotropy: number): ProceduralTextures {
@@ -124,7 +125,87 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
   wood.anisotropy = maxAnisotropy;
 
-  return { grass, brick, concreteBump, paver, wood };
+  return { grass, brick, concreteBump, paver, wood, maxAnisotropy };
+}
+
+export function createSignboardTexture(
+  title: string,
+  subtitle: string,
+  theme: 'hospital' | 'industrial' | 'apartment' = 'industrial',
+  maxAnisotropy = 4
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  const palette =
+    theme === 'hospital'
+      ? { bg: '#0F172A', accent: '#14B8A6', badge: '#0D9488', text: '#F8FAFC', sub: '#99F6E4' }
+      : theme === 'apartment'
+        ? { bg: '#1E1B4B', accent: '#F59E0B', badge: '#D97706', text: '#FFFFFF', sub: '#FDE68A' }
+        : { bg: '#0B132B', accent: '#38BDF8', badge: '#0284C7', text: '#F8FAFC', sub: '#BAE6FD' };
+
+  ctx.fillStyle = palette.bg;
+  ctx.fillRect(0, 0, 512, 128);
+
+  // Outer trim & subtle brushed border
+  ctx.strokeStyle = palette.accent;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(5, 5, 502, 118);
+
+  // Left crest badge
+  ctx.fillStyle = palette.badge;
+  ctx.fillRect(16, 18, 76, 92);
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(20, 22, 68, 84);
+
+  ctx.fillStyle = '#FFFFFF';
+  if (theme === 'hospital') {
+    // Medical cross emblem
+    ctx.fillRect(46, 36, 16, 56);
+    ctx.fillRect(26, 56, 56, 16);
+  } else if (theme === 'apartment') {
+    // Stylized residential skyline
+    ctx.fillRect(30, 52, 14, 42);
+    ctx.fillRect(47, 36, 16, 58);
+    ctx.fillRect(66, 48, 12, 46);
+  } else {
+    // Industrial sawtooth plant crest
+    ctx.beginPath();
+    ctx.moveTo(26, 92);
+    ctx.lineTo(26, 44);
+    ctx.lineTo(44, 58);
+    ctx.lineTo(44, 44);
+    ctx.lineTo(62, 58);
+    ctx.lineTo(62, 44);
+    ctx.lineTo(80, 58);
+    ctx.lineTo(80, 92);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const cleanTitle = (title || 'BUILDBIM PROJECT').toUpperCase().slice(0, 34);
+  const cleanSub = (subtitle || 'COMMERCIAL CAMPUS').toUpperCase().slice(0, 44);
+
+  ctx.fillStyle = palette.text;
+  ctx.textBaseline = 'middle';
+  ctx.font = cleanTitle.length > 22 ? '700 24px sans-serif' : '700 30px sans-serif';
+  ctx.fillText(cleanTitle, 110, 48);
+
+  ctx.fillStyle = palette.sub;
+  ctx.font = '600 16px sans-serif';
+  ctx.fillText(cleanSub, 110, 88);
+
+  // Bottom illumination strip
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(110, 108, 384, 4);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.max(1, maxAnisotropy);
+  return tex;
 }
 
 function tagBimTree(root: THREE.Object3D, bimId: string) {
@@ -486,13 +567,27 @@ export function buildBimElementMesh(
         group.add(mesh);
       }
 
-      // Elbow joint sphere/box
+      // Elbow / Tee Junction Coupling Collar
       const joint = new THREE.Mesh(
-        isDuct ? new THREE.BoxGeometry(0.34, 0.22, 0.34) : new THREE.SphereGeometry(radius * 1.25, 10, 10),
+        isDuct ? new THREE.BoxGeometry(0.34, 0.22, 0.34) : new THREE.SphereGeometry(radius * 1.45, 10, 10),
         mat
       );
       joint.position.copy(a);
       group.add(joint);
+
+      if (!isDuct && i > 1) {
+        const collarMat = makeMat(el.category === 'pipe_supply' ? '#D97706' : el.category === 'conduit' ? '#475569' : '#CBD5E1', {
+          roughness: 0.28,
+          metalness: 0.72,
+        });
+        const collar = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius * 1.42, radius * 1.42, radius * 2.8, 10),
+          collarMat
+        );
+        collar.position.copy(a);
+        collar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), segVec.clone().normalize());
+        group.add(collar);
+      }
     }
     group.position.set(el.position[0], el.position[1], el.position[2]);
     tagBimTree(group, el.bimId);
@@ -2117,7 +2212,13 @@ export function buildBimElementMesh(
         addBox(0.12, 0.16, d + 0.06, -w / 2, 0.02, 0, trimMat);
         addBox(0.12, 0.16, d + 0.06, w / 2, 0.02, 0, trimMat);
       } else {
-        const mat = makeMat(el.color, { roughness: 0.72, bumpMap: textures.concreteBump });
+        const mat = makeMat(el.color, {
+          roughness: 0.72,
+          bumpMap: textures.concreteBump,
+          transparent: xrayStructural,
+          opacity: xrayStructural ? 0.28 : 1.0,
+          depthWrite: !xrayStructural,
+        });
         addBox(w, h, d, 0, h / 2, 0, mat, true);
       }
       break;
@@ -2365,6 +2466,83 @@ export function buildBimElementMesh(
       break;
     }
 
+    case 'wall_shelf': {
+      const matLower = `${el.material} ${el.roomLabel ?? ''} ${el.name}`.toLowerCase();
+      const isMedical =
+        matLower.includes('hospital') ||
+        matLower.includes('ward') ||
+        matLower.includes('icu') ||
+        matLower.includes('doctor') ||
+        matLower.includes('sterile') ||
+        matLower.includes('ss 304');
+      const isIndustrial =
+        matLower.includes('industrial') ||
+        matLower.includes('qc') ||
+        matLower.includes('tool') ||
+        matLower.includes('store') ||
+        matLower.includes('archive') ||
+        matLower.includes('office') ||
+        matLower.includes('commercial');
+
+      const plankMat = isMedical
+        ? makeMat('#E2E8F0', { roughness: 0.24, metalness: 0.82 })
+        : isIndustrial
+          ? makeMat(el.color || '#334155', { roughness: 0.42, metalness: 0.58 })
+          : makeMat(
+              interiorTier === 'Ultra' ? '#451A03' : el.color || '#78350F',
+              { roughness: 0.45, map: textures.wood }
+            );
+      const backMat = isMedical
+        ? makeMat('#BAE6FD', { roughness: 0.3 })
+        : makeMat('#1E293B', { roughness: 0.55, metalness: 0.3 });
+      const bracketMat = makeMat(interiorTier === 'Ultra' && !isMedical && !isIndustrial ? '#D4AF37' : '#475569', {
+        roughness: 0.28,
+        metalness: 0.82,
+      });
+
+      // Wall-mounted back cleat rail + 2 vertical uprights
+      addBox(w, h * 0.96, 0.024, 0, h * 0.48, -d / 2 + 0.012, backMat, false);
+      for (const ux of [-w * 0.36, w * 0.36]) {
+        addBox(0.032, h * 0.94, 0.035, ux, h * 0.47, -d / 2 + 0.03, bracketMat, false);
+      }
+
+      // 3 Horizontal cantilevered shelf tiers with support L-brackets
+      const levels = [h * 0.14, h * 0.52, h * 0.88];
+      levels.forEach((ly, idx) => {
+        addBox(w, 0.03, d, 0, ly, 0, plankMat);
+        for (const ux of [-w * 0.36, w * 0.36]) {
+          addBox(0.028, 0.065, d * 0.72, ux, ly - 0.045, -d * 0.08, bracketMat, false);
+        }
+        // Items placed cleanly on shelves
+        if (isMedical) {
+          addBox(w * 0.24, 0.11, d * 0.55, -w * 0.26, ly + 0.07, 0.01, makeMat('#F8FAFC', { roughness: 0.3 }), false);
+          addBox(w * 0.22, 0.12, d * 0.5, 0.04, ly + 0.075, 0.01, makeMat(idx === 1 ? '#0284C7' : '#10B981', { roughness: 0.35 }), false);
+          const bottle = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.035, 0.035, 0.13, 8),
+            makeMat('#38BDF8', { roughness: 0.2, transparent: true, opacity: 0.85 })
+          );
+          bottle.position.set(w * 0.3, ly + 0.08, 0.01);
+          group.add(bottle);
+        } else if (isIndustrial) {
+          addBox(w * 0.24, 0.13, d * 0.65, -w * 0.28, ly + 0.08, 0.02, makeMat('#1D4ED8', { roughness: 0.5 }), false);
+          addBox(w * 0.24, 0.13, d * 0.65, 0, ly + 0.08, 0.02, makeMat('#D97706', { roughness: 0.5 }), false);
+          addBox(w * 0.22, 0.15, d * 0.6, w * 0.28, ly + 0.09, 0.02, makeMat('#0F766E', { roughness: 0.45 }), false);
+        } else {
+          // Home decorative books, storage baskets & spice/planter jars
+          addBox(0.04, 0.15, d * 0.62, -w * 0.32, ly + 0.09, 0, makeMat('#DC2626', { roughness: 0.6 }), false);
+          addBox(0.04, 0.17, d * 0.62, -w * 0.27, ly + 0.1, 0, makeMat('#2563EB', { roughness: 0.6 }), false);
+          addBox(0.04, 0.14, d * 0.62, -w * 0.22, ly + 0.085, 0, makeMat('#D97706', { roughness: 0.6 }), false);
+          const jar = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.045, 0.042, 0.13, 10),
+            makeMat(idx === 2 ? '#16A34A' : '#F8FAFC', { roughness: 0.35 })
+          );
+          jar.position.set(w * 0.24, ly + 0.08, 0);
+          group.add(jar);
+        }
+      });
+      break;
+    }
+
     case 'reception_desk': {
       const bodyMat = makeMat(
         interiorTier === 'Ultra' ? '#450A0A' : interiorTier === 'Premium' ? '#78350F' : el.color || '#334155',
@@ -2525,19 +2703,70 @@ export function buildBimElementMesh(
       break;
     }
 
+    case 'name_board': {
+      const acpMat = makeMat('#1E293B', { roughness: 0.28, metalness: 0.78 });
+      const trimColor = el.color || '#0284C7';
+      const trimMat = makeMat(trimColor, { roughness: 0.25, metalness: 0.55 });
+      const lowerNote = `${el.name} ${el.notes ?? ''}`.toLowerCase();
+      const theme: 'hospital' | 'industrial' | 'apartment' =
+        lowerNote.includes('hospital') || lowerNote.includes('canteen')
+          ? 'hospital'
+          : lowerNote.includes('apartment') || lowerNote.includes('residen')
+            ? 'apartment'
+            : 'industrial';
+      const rawParts = (el.notes || el.name).split('|');
+      const boardTitle = (rawParts[0] || el.name).replace(/Front Facade Nameplate/i, '').trim();
+      const boardSub =
+        rawParts[1]?.trim() ||
+        (theme === 'hospital'
+          ? 'MULTI-SPECIALITY HOSPITAL'
+          : theme === 'apartment'
+            ? 'RESIDENCES & APARTMENTS'
+            : 'INDUSTRIAL FACILITY');
+      const faceTex = createSignboardTexture(boardTitle, boardSub, theme, textures.maxAnisotropy);
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: faceTex,
+        emissiveMap: faceTex,
+        emissive: new THREE.Color('#FFFFFF'),
+        emissiveIntensity: dev.lightsOn ? (nightMode ? 1.15 : 0.42) : 0,
+        roughness: 0.22,
+        metalness: 0.12,
+        clippingPlanes,
+      });
+
+      // Anodized ACP cassette box + top/bottom LED trim & side mounting cleats
+      addBox(w + 0.08, h + 0.08, d, 0, h / 2, 0, acpMat);
+      addBox(w + 0.1, 0.04, d + 0.02, 0, h + 0.03, 0, trimMat, false);
+      addBox(w + 0.1, 0.04, d + 0.02, 0, -0.02, 0, trimMat, false);
+      // Support brackets anchoring rear to parapet/wall
+      addBox(0.08, h * 0.55, 0.2, -w * 0.36, h / 2, -d / 2 - 0.08, acpMat, false);
+      addBox(0.08, h * 0.55, 0.2, w * 0.36, h / 2, -d / 2 - 0.08, acpMat, false);
+
+      const frontFace = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
+      frontFace.position.set(0, h / 2, d / 2 + 0.01);
+      group.add(frontFace);
+      const backFace = new THREE.Mesh(new THREE.PlaneGeometry(w, h), faceMat);
+      backFace.position.set(0, h / 2, -d / 2 - 0.01);
+      backFace.rotation.y = Math.PI;
+      group.add(backFace);
+      break;
+    }
+
     default: {
       // Standard or Curved structural, masonry, slab, or equipment geometry
       const isStruct = el.discipline === 'Structural' || el.discipline === 'Foundation';
       const isWall = el.category === 'wall' || el.category === 'parapet';
+      const isUpperSlab = el.category === 'slab' && (el.floorLevel >= 1 || el.floorLevel === 99);
+      const isTranslucentXray = xrayStructural && (isWall || isUpperSlab);
       const isLgt = el.category === 'light_fixture';
       const mat = makeMat(isLgt && !dev.lightsOn ? '#CBD5E1' : el.color, {
         roughness: isLgt ? 0.2 : isStruct ? 0.82 : 0.72,
         metalness: el.category === 'db_panel' ? 0.65 : 0.05,
         bumpMap: isWall ? textures.brick : isStruct ? textures.concreteBump : undefined,
         bumpScale: isWall ? 0.01 : 0.015,
-        transparent: xrayStructural && isWall,
-        opacity: xrayStructural && isWall ? 0.22 : 1.0,
-        depthWrite: !(xrayStructural && isWall),
+        transparent: isTranslucentXray,
+        opacity: xrayStructural && isWall ? 0.22 : xrayStructural && isUpperSlab ? 0.34 : 1.0,
+        depthWrite: !isTranslucentXray,
         emissive: isLgt ? '#FEF08A' : undefined,
         emissiveIntensity: isLgt ? litIntensity(1.9, 1.1) : undefined,
       });

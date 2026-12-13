@@ -4,6 +4,10 @@ import type {
   ConstructionPlan,
 } from './types';
 import { SIMULATION_STAGES } from './types';
+import {
+  campusBuildingBounds,
+  createDefaultIndustrialCampus,
+} from './industrialCampus';
 
 export type SimSpeed = 1 | 2 | 5;
 
@@ -251,6 +255,165 @@ export function getActiveSimulationStage(simProgress: number): number {
   );
   return st?.stage ?? (simProgress >= 100 ? 8 : 1);
 }
+
+export type SlabSubPhase = 'shuttering' | 'pouring' | 'curing';
+
+export interface SlabSubPhaseStatus {
+  activeStage: number;
+  stageFrac: number;
+  subPhase: SlabSubPhase | null;
+  subPhaseLabel: string;
+  subPhaseNorm: number;
+}
+
+export interface SimulationMilestoneMarker {
+  id: string;
+  stage: number;
+  subPhase?: SlabSubPhase;
+  shortLabel: string;
+  label: string;
+  progress: number;
+}
+
+export const SLAB_SHUTTERING_END_FRAC = 0.42;
+export const SLAB_POURING_END_FRAC = 0.78;
+
+export const SIMULATION_MILESTONES: SimulationMilestoneMarker[] = [
+  { id: 'ms-excavation', stage: 1, shortLabel: 'S1 Excav.', label: 'Stage 1: Site Clearing & Excavation', progress: 8 },
+  { id: 'ms-footing', stage: 2, shortLabel: 'S2 Footings', label: 'Stage 2: PCC & RCC Footings', progress: 20 },
+  { id: 'ms-s3-shut', stage: 3, subPhase: 'shuttering', shortLabel: '1F Shuttering', label: 'Stage 3a: Ground Columns & 1F Rebar / Shuttering', progress: 28 },
+  { id: 'ms-s3-pour', stage: 3, subPhase: 'pouring', shortLabel: '1F Pouring', label: 'Stage 3b: Column & 1F Slab Concrete Pour', progress: 34 },
+  { id: 'ms-s3-cure', stage: 3, subPhase: 'curing', shortLabel: '1F Curing', label: 'Stage 3c: Column Hessian & 1F Ponding Curing', progress: 39 },
+  { id: 'ms-s4-shut', stage: 4, subPhase: 'shuttering', shortLabel: 'Roof Shuttering', label: 'Stage 4a: Upper Columns & Slab Shuttering / Rebar', progress: 43 },
+  { id: 'ms-s4-pour', stage: 4, subPhase: 'pouring', shortLabel: 'Roof Pouring', label: 'Stage 4b: Upper Columns & Slab Concrete Pour', progress: 49 },
+  { id: 'ms-s4-cure', stage: 4, subPhase: 'curing', shortLabel: 'Roof Curing', label: 'Stage 4c: Upper Column Hessian & Slab Curing', progress: 54 },
+  { id: 'ms-masonry', stage: 5, shortLabel: 'S5 Masonry', label: 'Stage 5: Masonry, Cuplock Scaffold & Openings', progress: 65 },
+  { id: 'ms-mep', stage: 6, shortLabel: 'S6 MEP', label: 'Stage 6: Plumbing, Conduits & HVAC Rough-In', progress: 78 },
+  { id: 'ms-interior', stage: 7, shortLabel: 'S7 Interiors', label: 'Stage 7: Plaster, Paint, Fixtures & Interiors', progress: 88 },
+  { id: 'ms-handover', stage: 8, shortLabel: 'S8 Handover', label: 'Stage 8: Facade, Landscaping & Handover', progress: 100 },
+];
+
+export function getStageProgressFraction(simProgress: number, activeStage: number): number {
+  const stMeta = SIMULATION_STAGES.find((s) => s.stage === activeStage);
+  if (!stMeta) return 1;
+  return Math.max(
+    0.04,
+    Math.min(
+      1,
+      (simProgress - stMeta.progressStart) /
+        Math.max(1, stMeta.progressEnd - stMeta.progressStart)
+    )
+  );
+}
+
+export function getSlabSubPhaseStatus(simProgress: number): SlabSubPhaseStatus {
+  const activeStage = getActiveSimulationStage(simProgress);
+  const stageFrac = getStageProgressFraction(simProgress, activeStage);
+  if (activeStage !== 3 && activeStage !== 4) {
+    const stMeta = SIMULATION_STAGES.find((s) => s.stage === activeStage);
+    return {
+      activeStage,
+      stageFrac,
+      subPhase: null,
+      subPhaseLabel: stMeta?.name ?? `Stage ${activeStage}`,
+      subPhaseNorm: stageFrac,
+    };
+  }
+  if (stageFrac < SLAB_SHUTTERING_END_FRAC) {
+    return {
+      activeStage,
+      stageFrac,
+      subPhase: 'shuttering',
+      subPhaseLabel: 'Shuttering & Rebar',
+      subPhaseNorm: Math.max(0, Math.min(1, stageFrac / SLAB_SHUTTERING_END_FRAC)),
+    };
+  }
+  if (stageFrac < SLAB_POURING_END_FRAC) {
+    return {
+      activeStage,
+      stageFrac,
+      subPhase: 'pouring',
+      subPhaseLabel: 'Concrete Pouring',
+      subPhaseNorm: Math.max(
+        0,
+        Math.min(
+          1,
+          (stageFrac - SLAB_SHUTTERING_END_FRAC) /
+            (SLAB_POURING_END_FRAC - SLAB_SHUTTERING_END_FRAC)
+        )
+      ),
+    };
+  }
+  return {
+    activeStage,
+    stageFrac,
+    subPhase: 'curing',
+    subPhaseLabel: 'Ponding Curing',
+    subPhaseNorm: Math.max(
+      0,
+      Math.min(1, (stageFrac - SLAB_POURING_END_FRAC) / (1 - SLAB_POURING_END_FRAC))
+    ),
+  };
+}
+
+export function getActiveMilestoneIndex(simProgress: number): number {
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < SIMULATION_MILESTONES.length; i++) {
+    const d = Math.abs(SIMULATION_MILESTONES[i].progress - simProgress);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+export function getSteppedMilestoneProgress(
+  simProgress: number,
+  direction: 'prev' | 'next',
+  loop = true
+): number {
+  const idx = getActiveMilestoneIndex(simProgress);
+  if (direction === 'next') {
+    // If slightly before the closest milestone, snap forward to the next strictly higher one
+    const higherIdx = SIMULATION_MILESTONES.findIndex((m) => m.progress > simProgress + 0.5);
+    if (higherIdx >= 0) return SIMULATION_MILESTONES[higherIdx].progress;
+    return loop ? SIMULATION_MILESTONES[0].progress : 100;
+  }
+  const lowerCandidates = SIMULATION_MILESTONES.filter((m) => m.progress < simProgress - 0.5);
+  if (lowerCandidates.length > 0) {
+    return lowerCandidates[lowerCandidates.length - 1].progress;
+  }
+  if (idx > 0) return SIMULATION_MILESTONES[idx - 1].progress;
+  return loop
+    ? SIMULATION_MILESTONES[SIMULATION_MILESTONES.length - 1].progress
+    : SIMULATION_MILESTONES[0].progress;
+}
+
+export function advanceSimulationProgress(
+  prevProgress: number,
+  deltaSec: number,
+  speed: SimSpeed,
+  loop: boolean
+): { progress: number; shouldContinue: boolean; wrapped: boolean } {
+  const ratePerSec = 2.8 * speed;
+  const rawNext = prevProgress + ratePerSec * Math.max(0, deltaSec);
+  if (rawNext >= 100) {
+    if (loop) {
+      const overflow = rawNext - 100;
+      const wrappedVal = Number((1 + (overflow % 99)).toFixed(2));
+      return { progress: wrappedVal, shouldContinue: true, wrapped: true };
+    }
+    return { progress: 100, shouldContinue: false, wrapped: false };
+  }
+  return {
+    progress: Number(Math.max(1, rawNext).toFixed(2)),
+    shouldContinue: true,
+    wrapped: false,
+  };
+}
+
 
 export function getStageElementsChronological(
   elements: BimElement[],
@@ -567,10 +730,163 @@ export function getSiteStations(project: BimProject): {
   };
 }
 
+export function getActivePouringSlabElements(
+  project: BimProject,
+  activeStage: number
+): BimElement[] {
+  if (activeStage !== 3 && activeStage !== 4) return [];
+  const validSlabs = project.elements.filter(
+    (e) =>
+      e.category === 'slab' &&
+      e.shapeProfile !== 'curved_arc' &&
+      Math.min(e.dimensions[0], e.dimensions[2]) >= 1.2
+  );
+  if (validSlabs.length === 0) return [];
+
+  if (activeStage === 3) {
+    // Stage 3: Ground RCC + First Suspended Slab centering/pour (or Roof slab on 1-floor buildings)
+    const f1Slabs = validSlabs.filter((e) => e.floorLevel === 1);
+    if (f1Slabs.length > 0) return f1Slabs;
+    return validSlabs.filter((e) => e.floorLevel === 99);
+  }
+
+  // Stage 4: Upper floor slabs (F2+) and Terrace/Roof RCC slab
+  const upperAndRoof = validSlabs.filter((e) => e.floorLevel >= 2 || e.floorLevel === 99);
+  if (upperAndRoof.length > 0) return upperAndRoof;
+  return validSlabs.filter((e) => e.floorLevel >= 1);
+}
+
+export function getActivePouringColumnElements(
+  project: BimProject,
+  activeStage: number
+): BimElement[] {
+  if (activeStage !== 3 && activeStage !== 4) return [];
+  const allCols = project.elements.filter(
+    (e) => e.category === 'column' && e.dimensions[1] >= 0.8
+  );
+  if (allCols.length === 0) return [];
+  if (activeStage === 3) {
+    return allCols.filter((c) => c.floorLevel === 0);
+  }
+  return allCols.filter((c) => c.floorLevel >= 1 && c.floorLevel < 99);
+}
+
+export interface BuildingSimState {
+  id: string;
+  name: string;
+  kind: string;
+  cx: number;
+  cz: number;
+  width: number;
+  depth: number;
+  floors: number;
+  floorH: number;
+  wallColor: string;
+  roofColor: string;
+  pebEnabled: boolean;
+  startPct: number;
+  endPct: number;
+  localProgress: number;
+  activeStage: number;
+  stageFrac: number;
+  subPhase: SlabSubPhase | null;
+}
+
+export function getSimultaneousBuildingStates(
+  project: BimProject,
+  simProgress: number
+): BuildingSimState[] {
+  const spec = project.spec;
+  const isInd = spec.buildingType === 'Industrial Facility';
+  const campusCount = isInd
+    ? Math.max(0, Math.min(20, Math.round(spec.industrialClusterCount ?? 12)))
+    : 0;
+  const campusList =
+    isInd && campusCount > 0
+      ? (spec.industrialCampusBuildings && spec.industrialCampusBuildings.length >= campusCount
+          ? spec.industrialCampusBuildings.slice(0, campusCount)
+          : createDefaultIndustrialCampus(campusCount, spec.plotWidthM, spec.plotLengthM, spec.floorHeightM))
+      : [];
+
+  const mainEnd = campusList.length > 0 ? 86 : 100;
+  const mainLocal =
+    simProgress >= 100
+      ? 100
+      : Math.max(0, Math.min(100, (simProgress / Math.max(1, mainEnd)) * 100));
+  const mainStage = getActiveSimulationStage(mainLocal);
+  const mainStageFrac = getStageProgressFraction(mainLocal, mainStage);
+  const mainSubPhase = getSlabSubPhaseStatus(mainLocal).subPhase;
+
+  const states: BuildingSimState[] = [
+    {
+      id: 'MAIN-BLD',
+      name: spec.projectName,
+      kind: spec.buildingType,
+      cx: 0,
+      cz: 0,
+      width: Number((spec.plotWidthM * 0.72).toFixed(2)),
+      depth: Number((spec.plotLengthM * 0.72).toFixed(2)),
+      floors: spec.floorsCount,
+      floorH: spec.floorHeightM,
+      wallColor: spec.exteriorPaintColor,
+      roofColor: spec.roofPaintColor ?? '#94A3B8',
+      pebEnabled: Boolean(spec.pebStructure),
+      startPct: 0,
+      endPct: mainEnd,
+      localProgress: Number(mainLocal.toFixed(1)),
+      activeStage: mainStage,
+      stageFrac: mainStageFrac,
+      subPhase: mainSubPhase,
+    },
+  ];
+
+  campusList.forEach((cb, i) => {
+    const bnd = campusBuildingBounds(cb);
+    // Staggered overlapping non-linear waves: several blocks mobilize early, others overlap concurrently
+    const startPct = Number((3 + (i % 5) * 3.5 + Math.floor(i / 5) * 4).toFixed(1));
+    const endPct = Math.min(100, startPct + 72);
+    const localProgress =
+      simProgress >= 100 || simProgress >= endPct
+        ? 100
+        : simProgress <= startPct
+          ? 0
+          : Number((((simProgress - startPct) / Math.max(1, endPct - startPct)) * 100).toFixed(1));
+    const activeStage = localProgress <= 0 ? 0 : getActiveSimulationStage(localProgress);
+    const stageFrac =
+      localProgress <= 0 ? 0 : getStageProgressFraction(localProgress, activeStage);
+    const subPhase =
+      localProgress <= 0 ? null : getSlabSubPhaseStatus(localProgress).subPhase;
+
+    states.push({
+      id: cb.id,
+      name: cb.name,
+      kind: cb.kind,
+      cx: bnd.cx,
+      cz: bnd.cz,
+      width: bnd.width,
+      depth: bnd.depth,
+      floors: bnd.floors,
+      floorH: bnd.flH,
+      wallColor: cb.wallColor,
+      roofColor: cb.roofColor,
+      pebEnabled: cb.pebEnabled,
+      startPct,
+      endPct,
+      localProgress,
+      activeStage,
+      stageFrac,
+      subPhase,
+    });
+  });
+
+  return states;
+}
+
 export function buildActiveSiteCrew(
   project: BimProject,
   plan: ConstructionPlan,
-  activeStage: number
+  activeStage: number,
+  simProgress?: number
 ): SimulatedWorker[] {
   const stageTask =
     plan.stages.find((s) => s.stage === activeStage) ?? plan.stages[0];
@@ -582,6 +898,12 @@ export function buildActiveSiteCrew(
     stageElements.length > 0
       ? stageElements
       : project.elements.filter((e) => e.floorLevel >= 0);
+
+  const pouringSlabs = getActivePouringSlabElements(project, activeStage);
+  const primaryPourSlab =
+    pouringSlabs.length > 0
+      ? pouringSlabs[pouringSlabs.length - 1]
+      : undefined;
 
   const stations = getSiteStations(project);
   const slabHeightForFloor = (fl: number) => {
@@ -613,8 +935,48 @@ export function buildActiveSiteCrew(
       wx = clampedX;
       wz = clampedZ;
 
-      const fl = targetEl ? Math.max(0, targetEl.floorLevel === 99 ? project.spec.floorsCount : targetEl.floorLevel) : 0;
-      const wy = activeStage <= 2 ? 0.02 : slabHeightForFloor(Math.min(fl, project.spec.floorsCount - 1));
+      let fl = targetEl ? Math.max(0, targetEl.floorLevel === 99 ? project.spec.floorsCount : targetEl.floorLevel) : 0;
+      let wy = activeStage <= 2 ? 0.02 : slabHeightForFloor(Math.min(fl, project.spec.floorsCount - 1));
+      let taskDesc = targetEl
+        ? `${visual.taskDescription} (${targetEl.name})`
+        : visual.taskDescription;
+      let targetElementId = targetEl?.bimId;
+
+      // Place Stage 3-4 slab shuttering carpenters, rebar fixers, and concrete pouring masons right on the pouring slab deck / Acro-Prop floor
+      if (
+        (activeStage === 3 || activeStage === 4) &&
+        primaryPourSlab &&
+        (visual.action === 'concrete_pouring' ||
+          visual.action === 'rebar_tying' ||
+          visual.action === 'carpentry_formwork')
+      ) {
+        const deckSlab = pouringSlabs[seqIdx % pouringSlabs.length] ?? primaryPourSlab;
+        const deckW = Math.max(2.0, deckSlab.dimensions[0] * 0.68);
+        const deckD = Math.max(2.0, deckSlab.dimensions[2] * 0.68);
+        wx = deckSlab.position[0] + Math.cos(angle) * (deckW * 0.36);
+        wz = deckSlab.position[2] + Math.sin(angle) * (deckD * 0.36);
+        const deckTopY = deckSlab.position[1] + deckSlab.dimensions[1] + 0.02;
+        if (visual.action === 'carpentry_formwork' && i % 2 === 1) {
+          // Supporting prop carpenter tightening Acro-Prop jacks beneath the active shuttering deck
+          const supportFloor =
+            deckSlab.floorLevel === 99
+              ? Math.max(0, project.spec.floorsCount - 1)
+              : Math.max(0, deckSlab.floorLevel - 1);
+          fl = supportFloor;
+          wy = slabHeightForFloor(supportFloor);
+          taskDesc = `Tightening MS Acro-Prop jacks & beam soffit runners (${deckSlab.name})`;
+        } else {
+          fl = deckSlab.floorLevel;
+          wy = deckTopY;
+          taskDesc =
+            visual.action === 'concrete_pouring'
+              ? `Pouring, vibrating & screeding wet M25 concrete on ${deckSlab.name}`
+              : visual.action === 'rebar_tying'
+                ? `Tying Fe500 TMT top/bottom slab reinforcement mesh (${deckSlab.name})`
+                : `Fixing 18mm centering plywood & side edge shuttering (${deckSlab.name})`;
+        }
+        targetElementId = deckSlab.bimId;
+      }
 
       const patrol: [number, number, number] =
         visual.action === 'carrying_load'
@@ -642,9 +1004,7 @@ export function buildActiveSiteCrew(
         isEngineer: visual.isEngineer,
         dailyWageInr: visual.dailyWageInr,
         floorLevel: fl,
-        taskDescription: targetEl
-          ? `${visual.taskDescription} (${targetEl.name})`
-          : visual.taskDescription,
+        taskDescription: taskDesc,
         toolName: visual.toolName,
         action: visual.action,
         workPos: [Number(wx.toFixed(2)), Number(wy.toFixed(2)), Number(wz.toFixed(2))],
@@ -653,7 +1013,7 @@ export function buildActiveSiteCrew(
           Number(patrol[1].toFixed(2)),
           Number(patrol[2].toFixed(2)),
         ],
-        targetElementId: targetEl?.bimId,
+        targetElementId,
       });
       seqIdx += 1;
     }
@@ -676,12 +1036,98 @@ export function buildActiveSiteCrew(
       floorLevel: inspectFloor,
       taskDescription:
         activeStage === 3 || activeStage === 4
-          ? 'Checking column stirrups, slab rebar & cube testing before concrete pour'
-          : 'Regular site inspection — checking level benchmarks, progress & crew safety',
+          ? 'Checking column stirrups, slab shuttering props, rebar & slump test before pour'
+          : 'Regular site inspection — checking scaffold bracing, levels & crew safety',
       toolName: 'BIM Inspection Tablet & Blueprint Roll',
       action: 'engineer_inspecting',
       workPos: [0.8, ey, project.spec.plotLengthM * 0.28],
       patrolPos: [-project.spec.plotWidthM * 0.25, ey, -project.spec.plotLengthM * 0.2],
+    });
+  }
+
+  // Scaled parallel labour across all simultaneously active campus buildings
+  const effectiveSimPct = simProgress ?? Math.min(99, activeStage * 12.5);
+  const buildingWaves = getSimultaneousBuildingStates(project, effectiveSimPct);
+  const activeCampusWaves = buildingWaves.filter(
+    (b) => b.id !== 'MAIN-BLD' && b.localProgress > 0 && b.localProgress < 100 && b.activeStage >= 1
+  );
+  if (activeCampusWaves.length > 0) {
+    const roleHintsByStage: Record<number, string[]> = {
+      1: ['Excavation', 'Helpers', 'Engineer'],
+      2: ['Masons', 'Bar Benders', 'Helpers'],
+      3: ['Carpenters', 'Bar Benders', 'Masons'],
+      4: ['Carpenters', 'Bar Benders', 'Masons'],
+      5: ['Masons', 'Fitter', 'Helpers'],
+      6: ['Plumbers', 'Electricians', 'HVAC'],
+      7: ['Painters', 'Tile', 'Carpenters'],
+      8: ['Gardeners', 'Helpers', 'Engineer'],
+    };
+    const perBldgCrew = activeCampusWaves.length <= 6 ? 4 : 3;
+    activeCampusWaves.forEach((wave, bIdx) => {
+      const hints = roleHintsByStage[wave.activeStage] ?? ['Masons', 'Helpers', 'Carpenters'];
+      const workY =
+        wave.activeStage <= 2
+          ? 0.02
+          : wave.activeStage === 3
+            ? 0.34
+            : 0.34 + Math.min(wave.floors - 1, Math.max(0, wave.activeStage - 3)) * wave.floorH;
+      const workFloor =
+        wave.activeStage <= 3
+          ? 0
+          : Math.min(wave.floors - 1, Math.max(1, wave.activeStage - 3));
+
+      for (let k = 0; k < perBldgCrew; k++) {
+        const hint = hints[k % hints.length];
+        const vis = roleVisualSpec(hint, wave.activeStage);
+        const angle = (((bIdx * 5 + k) * 137.5) % 360) * (Math.PI / 180);
+        const rx = Math.cos(angle) * Math.min(wave.width * 0.34, 4.2);
+        const rz = Math.sin(angle) * Math.min(wave.depth * 0.34, 4.2);
+        const wx = Number((wave.cx + rx).toFixed(2));
+        const wz = Number((wave.cz + rz).toFixed(2));
+        const px = Number((wave.cx + Math.cos(angle + 0.9) * Math.min(wave.width * 0.38, 4.6)).toFixed(2));
+        const pz = Number((wave.cz + Math.sin(angle + 0.9) * Math.min(wave.depth * 0.38, 4.6)).toFixed(2));
+        const wName = vis.isEngineer
+          ? ENGINEER_NAMES[(bIdx + k) % ENGINEER_NAMES.length]
+          : WORKER_NAMES[(seqIdx + bIdx * 3 + k) % WORKER_NAMES.length];
+
+        workers.push({
+          id: `CMP-${wave.id}-W${k + 1}`,
+          name: wName,
+          role: `${vis.role} (${wave.name.split(' ')[0]})`,
+          trade: vis.trade,
+          helmetColor: vis.helmetColor,
+          vestColor: vis.vestColor,
+          shirtColor: vis.shirtColor,
+          isEngineer: vis.isEngineer,
+          dailyWageInr: vis.dailyWageInr,
+          floorLevel: workFloor,
+          taskDescription: `[Parallel Wave · ${wave.name} · S${wave.activeStage} ${Math.round(wave.localProgress)}%] ${vis.taskDescription}`,
+          toolName: vis.toolName,
+          action: vis.action,
+          workPos: [wx, Number(workY.toFixed(2)), wz],
+          patrolPos: [px, Number(workY.toFixed(2)), pz],
+        });
+      }
+
+      if (bIdx % 4 === 0) {
+        workers.push({
+          id: `CMP-ENG-${wave.id}`,
+          name: ENGINEER_NAMES[(bIdx / 4) % ENGINEER_NAMES.length],
+          role: 'Parallel Zone Site Engineer',
+          trade: 'Multi-Building QA Supervision',
+          helmetColor: '#F8FAFC',
+          vestColor: '#16A34A',
+          shirtColor: '#EFF6FF',
+          isEngineer: true,
+          dailyWageInr: 2600,
+          floorLevel: workFloor,
+          taskDescription: `Supervising concurrent multi-building operations across ${wave.name} & neighboring blocks`,
+          toolName: 'Laser Total Station & BIM Tablet',
+          action: 'engineer_inspecting',
+          workPos: [Number((wave.cx + wave.width * 0.42).toFixed(2)), 0.04, Number((wave.cz + wave.depth * 0.45).toFixed(2))],
+          patrolPos: [Number((wave.cx - wave.width * 0.42).toFixed(2)), 0.04, Number((wave.cz + wave.depth * 0.48).toFixed(2))],
+        });
+      }
     });
   }
 
