@@ -38,13 +38,14 @@ export function extractConstructionPlan(
   const excVol = qMetric(quantities, 'Q-EXC');
   const pccVol = qMetric(quantities, 'Q-PCC');
   const ftgVol = qMetric(quantities, 'Q-FTG');
+  const pilVol = qMetric(quantities, 'Q-PIL');
   const colVol = qMetric(quantities, 'Q-COL');
   const bmVol = qMetric(quantities, 'Q-BM');
   const slbVol = qMetric(quantities, 'Q-SLB');
   const strVol = qMetric(quantities, 'Q-STR');
   const msnVol = qMetric(quantities, 'Q-MSN');
   const aerArea = qMetric(quantities, 'Q-AER');
-  const plsArea = qMetric(quantities, 'Q-PLS');
+  const plsArea = qMetric(quantities, 'Q-PLS') + qMetric(quantities, 'Q-PLS-CEIL');
   const pntArea = qMetric(quantities, 'Q-PNT');
   const flrArea = qMetric(quantities, 'Q-FLR');
   const dadoArea = qMetric(quantities, 'Q-DADO');
@@ -74,7 +75,7 @@ export function extractConstructionPlan(
     const desc = row.description.toLowerCase();
     let st = 7;
     if (desc.includes('excavation')) st = 1;
-    else if (desc.includes('pcc') || desc.includes('footing') && !desc.includes('shuttering')) st = 2;
+    else if (desc.includes('pcc') || ((desc.includes('footing') || desc.includes('pile')) && !desc.includes('shuttering'))) st = 2;
     else if (desc.includes('shuttering') || desc.includes('formwork')) st = 3;
     else if (desc.includes('slab concrete pouring')) st = 4;
     else if (desc.includes('scaffolding')) st = 5;
@@ -84,8 +85,8 @@ export function extractConstructionPlan(
     else if (desc.includes('peb') || desc.includes('z-purlin') || desc.includes('galvalume')) st = 5;
     else if (desc.includes('campus') || desc.includes('canteen & mess') || desc.includes('hostel')) st = 8;
     else if (desc.includes('masonry') || desc.includes('aerocon') || desc.includes('door') || desc.includes('shutter') || desc.includes('window')) st = 5;
-    else if (desc.includes('cpvc') || desc.includes('swr') || desc.includes('conduit') || desc.includes('wiring') || desc.includes('duct') || desc.includes('wcs') || desc.includes('distribution') || desc.includes('septic') || desc.includes('borewell') || desc.includes('tap') || desc.includes('tube light')) st = 6;
-    else if (desc.includes('plaster') || desc.includes('painting') || desc.includes('tile') || desc.includes('dado') || desc.includes('epox') || desc.includes('modular') || desc.includes('chairs') || desc.includes('tv') || desc.includes('wall-mounted') || desc.includes('shelves') || desc.includes('gypsum') || desc.includes('machinery') || desc.includes('x-ray') || desc.includes('ac units')) st = 7;
+    else if (desc.includes('cpvc') || desc.includes('swr') || desc.includes('conduit') || desc.includes('wiring') || desc.includes('duct') || desc.includes('wcs') || desc.includes('distribution') || desc.includes('septic') || desc.includes('borewell') || desc.includes('tap') || desc.includes('tube light') || desc.includes('meter board') || desc.includes('water motor') || desc.includes('eb ')) st = 6;
+    else if (desc.includes('plaster') || desc.includes('painting') || desc.includes('tile') || desc.includes('skirting') || desc.includes('dado') || desc.includes('epox') || desc.includes('modular') || desc.includes('chairs') || desc.includes('tv') || desc.includes('wall-mounted') || desc.includes('shelves') || desc.includes('gypsum') || desc.includes('machinery') || desc.includes('x-ray') || desc.includes('ac units')) st = 7;
     else if (desc.includes('nameplate') || desc.includes('signboard')) st = 8;
     else st = 8;
 
@@ -113,7 +114,7 @@ export function extractConstructionPlan(
 
   // Derived realistic durations (Indian / Tamil Nadu productivity rates)
   const d1 = Math.max(4, Math.ceil(excVol / 28) + 2);
-  const d2 = Math.max(7, Math.ceil((pccVol + ftgVol) / 8.5) + 4);
+  const d2 = Math.max(7, Math.ceil((pccVol + ftgVol + pilVol) / 8.5) + 4);
   const groundConcVol = (colVol + bmVol + slbVol) / Math.max(1, spec.floorsCount);
   const d3 = Math.max(12, Math.ceil(groundConcVol / 3.2) + 8); // includes plinth + curing
   const upperConcVol = Math.max(0, colVol + bmVol + slbVol + strVol - groundConcVol);
@@ -175,7 +176,7 @@ export function extractConstructionPlan(
       end: s2End,
       crew: '3 Bar Benders, 4 Masons, 6 Helpers, 1 Engr',
       headcount: isIndustrial ? 16 : 14,
-      deliverables: `${(pccVol + ftgVol).toFixed(1)} m³ foundation concrete poured`,
+      deliverables: `${(pccVol + ftgVol + pilVol).toFixed(1)} m³ foundation concrete poured`,
     },
     {
       stage: 3,
@@ -415,7 +416,7 @@ export function extractConstructionPlan(
   });
 
   // Derive Material Procurement Schedule strictly from BIM quantities
-  const totalRccVol = ftgVol + colVol + bmVol + slbVol + strVol;
+  const totalRccVol = ftgVol + pilVol + colVol + bmVol + slbVol + strVol;
   const cementBags = Math.ceil(
     pccVol * 4.5 +
       totalRccVol * (spec.concreteGrade === 'M30' ? 8.2 : spec.concreteGrade === 'M25' ? 7.8 : 7.4) +
@@ -423,7 +424,7 @@ export function extractConstructionPlan(
       plsArea * 0.22
   );
   const coarseAggM3 = Number((pccVol * 0.92 + totalRccVol * 0.85).toFixed(1));
-  const fineSandM3 = Number((pccVol * 0.46 + totalRccVol * 0.44 + msnVol * 0.26 + plsArea * 0.018).toFixed(1));
+  const fineSandM3 = Number((pccVol * 0.46 + totalRccVol * 0.45 + msnVol * 0.28 + plsArea * 0.018 + (flrArea + dadoArea) * 0.025).toFixed(1));
   const steelMt = Number(((steelKg * 1.03) / 1000).toFixed(2));
   const brickOrBlockNos = Math.ceil(
     msnVol * (spec.wallMaterial === 'Clay Brick' ? 485 : 68)
@@ -657,5 +658,104 @@ export function extractConstructionPlan(
     labourCrew,
     materials,
     upgrades,
+  };
+}
+
+export interface SandAndMaterialEstimate {
+  plotAreaSqft: number;
+  plotAreaCents: number;
+  mSandM3: number;
+  mSandCuft: number;
+  pSandM3: number;
+  pSandCuft: number;
+  totalSandM3: number;
+  totalSandCuft: number;
+  totalSandUnits: number; // 1 Unit = 100 cu.ft (South India standard sand load)
+  cementBags: number;
+  coarseAggM3: number;
+  coarseAggCuft: number;
+  steelMt: number;
+  breakdown: {
+    rccSandCuft: number;
+    masonrySandCuft: number;
+    plasterSandCuft: number;
+    flooringSandCuft: number;
+  };
+}
+
+export function computeSandAndMaterialEstimate(
+  project: BimProject,
+  quantities: QuantityItem[],
+  bbs: BbsRow[]
+): SandAndMaterialEstimate {
+  const { spec } = project;
+  const pccVol = qMetric(quantities, 'Q-PCC');
+  const ftgVol = qMetric(quantities, 'Q-FTG');
+  const pilVol = qMetric(quantities, 'Q-PIL');
+  const colVol = qMetric(quantities, 'Q-COL');
+  const bmVol = qMetric(quantities, 'Q-BM');
+  const slbVol = qMetric(quantities, 'Q-SLB');
+  const strVol = qMetric(quantities, 'Q-STR');
+  const msnVol = qMetric(quantities, 'Q-MSN');
+  const plsArea = qMetric(quantities, 'Q-PLS') + qMetric(quantities, 'Q-PLS-CEIL');
+  const flrArea = qMetric(quantities, 'Q-FLR');
+  const dadoArea = qMetric(quantities, 'Q-DADO');
+  const steelKg = bbs.reduce((s, r) => s + r.totalWeightKg, 0);
+
+  const totalRccVol = ftgVol + pilVol + colVol + bmVol + slbVol + strVol;
+  const CUFT_PER_M3 = 35.3147;
+
+  const rccSandM3 = totalRccVol * 0.45 + pccVol * 0.48;
+  const masonrySandM3 = msnVol * 0.28;
+  const flooringSandM3 = (flrArea + dadoArea) * 0.025;
+  const pSandM3Raw = plsArea * 0.018;
+  const mSandM3Raw = rccSandM3 + masonrySandM3 + flooringSandM3;
+
+  const mSandM3 = Number(mSandM3Raw.toFixed(1));
+  const pSandM3 = Number(pSandM3Raw.toFixed(1));
+  const totalSandM3 = Number((mSandM3Raw + pSandM3Raw).toFixed(1));
+
+  const mSandCuft = Math.round(mSandM3Raw * CUFT_PER_M3);
+  const pSandCuft = Math.round(pSandM3Raw * CUFT_PER_M3);
+  const totalSandCuft = mSandCuft + pSandCuft;
+  const totalSandUnits = Number((totalSandCuft / 100).toFixed(1));
+
+  const gradeBags = spec.concreteGrade === 'M30' ? 8.2 : spec.concreteGrade === 'M25' ? 7.8 : 7.4;
+  const cementBags = Math.ceil(
+    pccVol * 4.5 +
+      totalRccVol * gradeBags +
+      msnVol * 1.65 +
+      plsArea * 0.22 +
+      (flrArea + dadoArea) * 0.14
+  );
+
+  const coarseAggM3Raw = pccVol * 0.92 + totalRccVol * 0.85;
+  const coarseAggM3 = Number(coarseAggM3Raw.toFixed(1));
+  const coarseAggCuft = Math.round(coarseAggM3Raw * CUFT_PER_M3);
+  const steelMt = Number(((steelKg * 1.03) / 1000).toFixed(2));
+
+  const plotAreaSqft = Math.round(spec.plotWidthM * spec.plotLengthM * 10.7639104);
+  const plotAreaCents = Number((plotAreaSqft / 435.6).toFixed(2));
+
+  return {
+    plotAreaSqft,
+    plotAreaCents,
+    mSandM3,
+    mSandCuft,
+    pSandM3,
+    pSandCuft,
+    totalSandM3,
+    totalSandCuft,
+    totalSandUnits,
+    cementBags,
+    coarseAggM3,
+    coarseAggCuft,
+    steelMt,
+    breakdown: {
+      rccSandCuft: Math.round(rccSandM3 * CUFT_PER_M3),
+      masonrySandCuft: Math.round(masonrySandM3 * CUFT_PER_M3),
+      plasterSandCuft: pSandCuft,
+      flooringSandCuft: Math.round(flooringSandM3 * CUFT_PER_M3),
+    },
   };
 }

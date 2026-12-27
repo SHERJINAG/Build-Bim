@@ -19,7 +19,7 @@ import {
   LogOut,
   Cloud,
   Wrench,
-  Gamepad2,
+  ImagePlus,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import {
@@ -53,9 +53,11 @@ import {
   type ClashIssue,
   type DesignPackageTier,
   type Discipline,
+  type DisciplineViewMode,
   type ModuleId,
   type ProjectSpec,
   type UnitSystem,
+  type WalkTourFocus,
 } from './bim/types';
 import {
   advanceSimulationProgress,
@@ -79,9 +81,33 @@ import {
   BuildingStudioModal,
   type StudioTab,
 } from './components/BuildingStudioModal';
+import { CompareSplitModal } from './components/CompareSplitModal';
+import { ClientPresentationModal } from './components/ClientPresentationModal';
+import { IfcComplianceModal } from './components/IfcComplianceModal';
+import {
+  exportIfcCompliancePdf,
+  runIfcComplianceCheck,
+} from './bim/ifcComplianceChecker';
+import { ModelLibraryModal } from './components/ModelLibraryModal';
+import { ALL_BUILDING_PRESETS } from './bim/presets';
+import {
+  loadPlacedCatalogModels,
+  savePlacedCatalogModels,
+  type CatalogModelMeta,
+  type PlacedCatalogModel,
+} from './bim/modelCatalog30';
+import {
+  applyClashResolution,
+  computeDesignComparison,
+  loadSnagPins,
+  saveSnagPins,
+  type DesignVariantId,
+  type PbrFinishId,
+  type SnagPin,
+  type SnagStatus,
+  type SolarSeason,
+} from './bim/eliteEngineering';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import { BUILDING_MODEL_PRESETS, buildSpecFromPreset } from './bim/presets';
-import { CityGameViewport } from './components/CityGameViewport';
 
 const ALL_DISCIPLINES_ON: Record<Discipline, boolean> = {
   Architectural: true,
@@ -103,11 +129,7 @@ export default function App() {
   );
   const [savedProjects, setSavedProjects] = useState<BimProject[]>([]);
   const [activeModule, setActiveModule] = useState<ModuleId>(2);
-  const [viewMode, setViewMode] = useState<'3d' | '2d' | 'game'>(() =>
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1'
-      ? 'game'
-      : '3d'
-  );
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>('3d');
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('imperial');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [visibleDisciplines, setVisibleDisciplines] =
@@ -123,6 +145,8 @@ export default function App() {
   const [cutawayHeightM, setCutawayHeightM] = useState<number>(20);
   const [xrayWalls, setXrayWalls] = useState(false);
   const [mepStructureView, setMepStructureView] = useState(false);
+  const [disciplineView, setDisciplineView] = useState<DisciplineViewMode>('all');
+  const [walkFocus, setWalkFocus] = useState<WalkTourFocus>('rooms');
   const [showClashes, setShowClashes] = useState(true);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('iso');
   const [walkMode, setWalkMode] = useState(false);
@@ -152,7 +176,44 @@ export default function App() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(false);
 
+  // Elite Engineering 3D & Field-to-Office State
+  const [rebarXray, setRebarXray] = useState(false);
+  const [loadHeatmap, setLoadHeatmap] = useState(false);
+  const [explodePct, setExplodePct] = useState(0);
+  const [sectionX, setSectionX] = useState<number | null>(null);
+  const [sectionZ, setSectionZ] = useState<number | null>(null);
+  const [pbrFinish, setPbrFinish] = useState<PbrFinishId>('default');
+  const [solarStudyOn, setSolarStudyOn] = useState(false);
+  const [solarSeason, setSolarSeason] = useState<SolarSeason>('equinox');
+  const [solarLatitude, setSolarLatitude] = useState<number>(13.08);
+  const [solarOverlayOn, setSolarOverlayOn] = useState(false);
+  const [highlightedElementIds, setHighlightedElementIds] = useState<string[]>([]);
+  const [snagPinMode, setSnagPinMode] = useState(false);
+  const [snagPins, setSnagPins] = useState<SnagPin[]>(() => loadSnagPins(project.id));
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareVariantId, setCompareVariantId] = useState<DesignVariantId>('premium_finish');
+  const [clientPresentationOpen, setClientPresentationOpen] = useState(false);
+  const [complianceOpen, setComplianceOpen] = useState(false);
+  const [modelLibraryOpen, setModelLibraryOpen] = useState(false);
+  const [placedModels, setPlacedModels] = useState<PlacedCatalogModel[]>(() =>
+    loadPlacedCatalogModels(project.id)
+  );
+
   const viewportRef = useRef<Viewport3DHandle>(null);
+
+  // Load/save snag pins & placed 3D catalog models per project
+  useEffect(() => {
+    setSnagPins(loadSnagPins(project.id));
+    setPlacedModels(loadPlacedCatalogModels(project.id));
+  }, [project.id]);
+
+  useEffect(() => {
+    saveSnagPins(project.id, snagPins);
+  }, [project.id, snagPins]);
+
+  useEffect(() => {
+    savePlacedCatalogModels(project.id, placedModels);
+  }, [project.id, placedModels]);
 
   // Reset cutaway height when building height grows
   useEffect(() => {
@@ -255,6 +316,14 @@ export default function App() {
     [project, quantities, bbs, boq]
   );
   const clashes = useMemo(() => detectClashes(project.elements), [project.elements]);
+  const complianceReport = useMemo(
+    () => runIfcComplianceCheck(project, clashes),
+    [project, clashes]
+  );
+  const designComparison = useMemo(
+    () => computeDesignComparison(project, quantities, boq, constructionPlan, compareVariantId),
+    [project, quantities, boq, constructionPlan, compareVariantId]
+  );
 
   const selectedElement = useMemo(
     () => project.elements.find((e) => e.bimId === selectedId) ?? null,
@@ -279,20 +348,24 @@ export default function App() {
       setViewMode('3d');
       setXrayWalls(false);
       setMepStructureView(false);
+      setDisciplineView('all');
     } else if (id === 3) {
       setViewMode('2d');
     } else if (id === 4) {
       setViewMode('3d');
+      setDisciplineView('all');
       setVisibleDisciplines((p) => ({ ...p, Foundation: true }));
       setFloorFilter(-1);
     } else if (id === 5) {
       setViewMode('3d');
+      setDisciplineView('all');
       setFloorFilter('all');
       setXrayWalls(true);
       setMepStructureView(true);
       setVisibleDisciplines((p) => ({ ...p, Structural: true, Reinforcement: false }));
     } else if (id === 6) {
       setViewMode('3d');
+      setDisciplineView('all');
       setFloorFilter('all');
       setXrayWalls(true);
       setMepStructureView(true);
@@ -301,12 +374,14 @@ export default function App() {
       setBottomCollapsed(false);
     } else if (id === 7) {
       setViewMode('3d');
+      setDisciplineView('all');
       setXrayWalls(false);
       setMepStructureView(false);
       setVisibleDisciplines((p) => ({ ...p, Interior: true }));
       setCutawayHeightM(project.spec.floorHeightM + 0.3);
     } else if (id === 8) {
       setViewMode('3d');
+      setDisciplineView('all');
       setXrayWalls(false);
       setMepStructureView(false);
       setFloorFilter('all');
@@ -317,6 +392,7 @@ export default function App() {
       setFloorFilter('all');
       setXrayWalls(true);
       setMepStructureView(true);
+      setDisciplineView(id === 9 ? 'plumbing' : id === 10 ? 'electrical' : 'mechanical');
       setVisibleDisciplines((p) => ({
         ...p,
         Plumbing: id === 9 ? true : p.Plumbing,
@@ -325,6 +401,7 @@ export default function App() {
       }));
     } else if (id === 12) {
       setViewMode('3d');
+      setDisciplineView('all');
       setXrayWalls(true);
       setMepStructureView(true);
       setShowClashes(true);
@@ -369,18 +446,6 @@ export default function App() {
     window.setTimeout(() => {
       viewportRef.current?.setCameraPreset(walkMode ? 'walk' : 'iso');
     }, 40);
-  };
-
-  const handleOpenPlotInBim = (presetId: string, plotName: string) => {
-    const preset = BUILDING_MODEL_PRESETS.find((p) => p.id === presetId) ?? BUILDING_MODEL_PRESETS[0];
-    if (preset) {
-      const nextSpec = {
-        ...buildSpecFromPreset(preset, createDefaultFloorConfigs),
-        projectName: plotName,
-      };
-      handleRegenerateProject(nextSpec, `Loaded from City Contract: ${plotName}`);
-    }
-    setViewMode('3d');
   };
 
   const handleApplyPaintOnly = (
@@ -577,6 +642,8 @@ export default function App() {
         shower: { name: 'Dropped Rain Shower', dims: [0.9, 2.1, 0.9], material: 'Chrome + Toughened Glass', color: '#BAE6FD', disc: 'Plumbing' },
         septic_tank: { name: 'Dropped Septic Tank', dims: [2.1, 0.42, 1.1], material: 'RCC 3-Chamber Septic Tank', color: '#94A3B8', disc: 'Plumbing' },
         borewell: { name: 'Dropped Borewell', dims: [1.05, 1.15, 1.05], material: '150mm Bore + Submersible', color: '#0284C7', disc: 'Plumbing' },
+        eb_meter: { name: 'Dropped EB Service Meter Board', dims: [0.56, 1.55, 0.34], material: 'IP65 CRCA EB Service Meter', color: '#334155', disc: 'Electrical' },
+        electric_motor: { name: 'Dropped Electric Water Motor', dims: [0.68, 0.92, 0.52], material: '1.5HP TEFC Motor + DOL Starter', color: '#0F766E', disc: 'Electrical' },
         aerocon_panel: { name: 'Dropped Aerocon Panel', dims: [2.4, 3.0, 0.1], material: 'Aerocon 100mm Panel', color: '#E2E8F0', disc: 'Architectural' },
         rolling_shutter: { name: 'Dropped Rolling Shutter', dims: [3.2, 3.2, 0.22], material: 'Galvanized Shutter', color: '#94A3B8', disc: 'Architectural' },
       };
@@ -596,7 +663,7 @@ export default function App() {
                   ? pos[1] + 1.45
                   : category === 'microwave'
                     ? pos[1] + 0.92
-                    : category === 'street_light' || category === 'septic_tank' || category === 'borewell'
+                    : category === 'street_light' || category === 'septic_tank' || category === 'borewell' || category === 'eb_meter' || category === 'electric_motor'
                       ? 0
                       : pos[1];
       setProject((prev) => ({
@@ -786,32 +853,124 @@ export default function App() {
   };
 
   const handleAutoResolveClash = (clash: ClashIssue) => {
-    const mepDisciplines = new Set(['Plumbing', 'Electrical', 'HVAC']);
-    const targetId = mepDisciplines.has(clash.disciplineA)
-      ? clash.elementAId
-      : clash.elementBId;
-    setProject((prev) => ({
-      ...prev,
-      elements: prev.elements.map((el) => {
-        if (el.bimId !== targetId) return el;
-        const offsetY = el.category === 'duct' ? -0.22 : 0.18;
-        const offsetX = 0.22;
-        if (el.routePoints) {
-          return {
-            ...el,
-            routePoints: el.routePoints.map(([rx, ry, rz]) => [
-              rx + offsetX,
-              ry + offsetY,
-              rz,
-            ]),
-          };
+    setProject((prev) => {
+      const res = applyClashResolution(prev.elements, clash);
+      if (res.fix) {
+        setSaveFeedback(res.fix.note.slice(0, 44));
+        setTimeout(() => setSaveFeedback(null), 2600);
+      }
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        elements: res.elements,
+      };
+    });
+  };
+
+  const handleAutoResolveAllClashes = () => {
+    setProject((prev) => {
+      let nextElements = prev.elements;
+      let resolvedCount = 0;
+      for (let pass = 0; pass < 3; pass++) {
+        const currentClashes = detectClashes(nextElements);
+        if (currentClashes.length === 0) break;
+        for (const c of currentClashes) {
+          const res = applyClashResolution(nextElements, c);
+          if (res.fix) {
+            nextElements = res.elements;
+            resolvedCount += 1;
+          }
         }
-        return {
-          ...el,
-          position: [el.position[0] + offsetX, el.position[1] + offsetY, el.position[2]],
-        };
-      }),
-    }));
+      }
+      setSaveFeedback(`Resolved ${resolvedCount} clash step(s)`);
+      setTimeout(() => setSaveFeedback(null), 2600);
+      return {
+        ...prev,
+        updatedAt: new Date().toISOString(),
+        elements: nextElements,
+      };
+    });
+  };
+
+  const handleAddSnagPin = (pin: Omit<SnagPin, 'id' | 'number' | 'createdAt'>) => {
+    setSnagPins((prev) => [
+      ...prev,
+      {
+        ...pin,
+        id: `SN-${Date.now().toString(36).toUpperCase()}`,
+        number: prev.length > 0 ? Math.max(...prev.map((p) => p.number)) + 1 : 1,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  };
+
+  const handleDropSnagPinFrom3D = useCallback((pos: [number, number, number], floorLevel: number) => {
+    setSnagPins((prev) => {
+      const nextNum = prev.length > 0 ? Math.max(...prev.map((p) => p.number)) + 1 : 1;
+      return [
+        ...prev,
+        {
+          id: `SN-${Date.now().toString(36).toUpperCase()}`,
+          number: nextNum,
+          title: `Field Snag #${nextNum} (${floorLabel(floorLevel)})`,
+          discipline: 'Structural',
+          floorLevel,
+          position: pos,
+          status: 'open',
+          assignee: 'Site Engineer',
+          createdAt: new Date().toISOString(),
+        },
+      ];
+    });
+    setSnagPinMode(false);
+    setBottomTab('elite');
+    setBottomCollapsed(false);
+    setSaveFeedback('Dropped 3D Snag Pin');
+    setTimeout(() => setSaveFeedback(null), 2200);
+  }, []);
+
+  const handleUpdateSnagStatus = (id: string, status: SnagStatus) => {
+    setSnagPins((prev) => prev.map((p) => (p.id === id ? { ...p, status } : p)));
+  };
+
+  const handleUpdateSnagPhoto = (id: string, photoDataUrl: string) => {
+    setSnagPins((prev) => prev.map((p) => (p.id === id ? { ...p, photoDataUrl } : p)));
+  };
+
+  const handleDeleteSnagPin = (id: string) => {
+    setSnagPins((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handlePlaceCatalogModel = (meta: CatalogModelMeta) => {
+    const idx = placedModels.length;
+    const offsetX = meta.defaultOffset[0] + (idx % 4) * 1.6;
+    const offsetZ = meta.defaultOffset[2] + Math.floor(idx / 4) * 1.6;
+    const halfW = project.spec.plotWidthM / 2;
+    const halfL = project.spec.plotLengthM / 2;
+    const nextItem: PlacedCatalogModel = {
+      instanceId: `CM-${Date.now().toString(36).toUpperCase()}-${idx}`,
+      modelId: meta.id,
+      label: meta.name,
+      position: [halfW * 0.65 + offsetX * 0.5, 0, halfL * 0.5 + offsetZ * 0.4],
+      rotationY: 0,
+      scale: 1,
+    };
+    setPlacedModels((prev) => [...prev, nextItem]);
+    setViewMode('3d');
+    setSaveFeedback(`Placed ${meta.name}`);
+    setTimeout(() => setSaveFeedback(null), 2200);
+  };
+
+  const handleRotateCatalogModel = (instanceId: string) => {
+    setPlacedModels((prev) =>
+      prev.map((m) =>
+        m.instanceId === instanceId ? { ...m, rotationY: m.rotationY + Math.PI / 4 } : m
+      )
+    );
+  };
+
+  const handleDeleteCatalogModel = (instanceId: string) => {
+    setPlacedModels((prev) => prev.filter((m) => m.instanceId !== instanceId));
   };
 
   const handleApplyAiProposal = (proposal: AiProposal) => {
@@ -883,25 +1042,24 @@ export default function App() {
   return (
     <div className="h-screen w-screen flex flex-col bg-[#F4F6F9] text-slate-900 overflow-hidden">
       {/* Top Bar (3-zone layout) */}
-      <header className="h-12 bg-white border-b border-slate-200 px-2.5 lg:px-3.5 flex items-center justify-between gap-1.5 lg:gap-2 shrink-0 z-20">
-        <div className="flex items-center gap-2 shrink-0">
-          {viewMode !== 'game' && (
-            <button
-              type="button"
-              onClick={() => {
-                setMobileLeftOpen((v) => !v);
-                setMobileRightOpen(false);
-              }}
-              aria-label="Toggle module navigation"
-              className="lg:hidden p-1.5 rounded border border-slate-200 text-slate-700"
-            >
-              {mobileLeftOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </button>
-          )}
+      <header className="h-12 bg-white border-b border-slate-200 px-2 lg:px-3.5 flex items-center justify-between gap-1 lg:gap-2 shrink-0 z-30 overflow-hidden">
+        <div className="flex items-center gap-1.5 min-w-0 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileLeftOpen((v) => !v);
+              setMobileRightOpen(false);
+              setMobileToolsOpen(false);
+            }}
+            aria-label="Toggle module navigation"
+            className="lg:hidden p-1.5 rounded border border-slate-200 text-slate-700 shrink-0"
+          >
+            {mobileLeftOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
           <a
             href="#top"
             onClick={(e) => e.preventDefault()}
-            className="text-sm lg:text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
+            className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
             BuildBIM AI
           </a>
@@ -929,17 +1087,6 @@ export default function App() {
             }`}
           >
             2D
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('game')}
-            className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-              viewMode === 'game'
-                ? 'border-amber-600 text-amber-700 font-semibold'
-                : 'border-transparent hover:text-slate-900'
-            }`}
-          >
-            City Game
           </button>
           <button
             type="button"
@@ -1001,15 +1148,6 @@ export default function App() {
           )}
           <button
             type="button"
-            data-testid="enter-city-game-btn"
-            onClick={() => setViewMode(viewMode === 'game' ? '3d' : 'game')}
-            className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-bold border border-amber-400 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-md whitespace-nowrap shrink-0 transition-colors shadow-sm"
-          >
-            <Gamepad2 className="w-3.5 h-3.5" />
-            <span>{viewMode === 'game' ? '3D BIM' : 'City Game'}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => {
               setStudioTab('models');
               setStudioOpen(true);
@@ -1017,7 +1155,7 @@ export default function App() {
             className="hidden md:flex items-center gap-1 px-2 py-1.5 text-xs font-medium border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
           >
             <Building2 className="w-3.5 h-3.5 text-blue-600" />
-            <span>30 Models</span>
+            <span>{ALL_BUILDING_PRESETS.length} Models</span>
           </button>
           <button
             type="button"
@@ -1042,6 +1180,19 @@ export default function App() {
             <PenTool className="w-3.5 h-3.5 text-emerald-600" />
             <span className="hidden 2xl:inline">Draw 2D -&gt; 3D</span>
             <span className="2xl:hidden">2D -&gt; 3D</span>
+          </button>
+          <button
+            type="button"
+            data-testid="open-elevation-to-house-btn"
+            onClick={() => {
+              setStudioTab('elevation_to_house');
+              setStudioOpen(true);
+            }}
+            className="hidden md:flex items-center gap-1 px-2 py-1.5 text-xs font-medium border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 rounded-md whitespace-nowrap shrink-0 transition-colors"
+          >
+            <ImagePlus className="w-3.5 h-3.5 text-sky-600" />
+            <span className="hidden 2xl:inline">Elevation -&gt; 3D</span>
+            <span className="2xl:hidden">Img -&gt; 3D</span>
           </button>
           <button
             type="button"
@@ -1105,50 +1256,41 @@ export default function App() {
               <span className="hidden sm:inline">{authLoading ? 'Signing in...' : 'Sign In'}</span>
             </button>
           )}
-          {viewMode !== 'game' && (
-            <button
-              type="button"
-              onClick={() => {
-                setMobileRightOpen((v) => !v);
-                setMobileLeftOpen(false);
-              }}
-              aria-label="Toggle properties inspector"
-              className={`lg:hidden px-2 py-1.5 rounded border text-xs font-medium whitespace-nowrap shrink-0 ${
-                mobileRightOpen
-                  ? 'bg-blue-50 border-blue-300 text-blue-700'
-                  : 'border-slate-200 text-slate-700 bg-white'
-              }`}
-            >
-              {mobileRightOpen ? 'Close' : 'Edit'}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileRightOpen((v) => !v);
+              setMobileLeftOpen(false);
+              setMobileToolsOpen(false);
+            }}
+            aria-label="Toggle properties inspector"
+            className={`lg:hidden px-2 py-1.5 rounded border text-xs font-medium whitespace-nowrap shrink-0 ${
+              mobileRightOpen
+                ? 'bg-blue-50 border-blue-300 text-blue-700'
+                : 'border-slate-200 text-slate-700 bg-white'
+            }`}
+          >
+            {mobileRightOpen ? 'Close' : 'Edit'}
+          </button>
         </div>
       </header>
 
-      {/* Full-bleed City Game Mode OR 3-Column Engineering Workspace */}
-      {viewMode === 'game' ? (
-        <div className="flex-1 min-h-0 relative overflow-hidden">
-          <CityGameViewport
-            onExitToBim={() => setViewMode('3d')}
-            onOpenPlotInBim={handleOpenPlotInBim}
-          />
-        </div>
-      ) : (
+      {/* 3-Column Engineering Workspace */}
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
         {(mobileLeftOpen || mobileRightOpen) && (
           <div
-            className="fixed inset-0 top-12 bg-slate-900/35 z-20 lg:hidden"
+            className="fixed top-12 bottom-0 inset-x-0 bg-slate-900/40 z-30 lg:hidden"
             onClick={() => {
               setMobileLeftOpen(false);
               setMobileRightOpen(false);
             }}
           />
         )}
-        {/* Mobile Drawer Backdrop */}
+        {/* Mobile Left Drawer */}
         <div
           className={`${
-            mobileLeftOpen ? 'fixed inset-y-12 left-0 z-30 flex shadow-xl max-w-[85vw]' : 'hidden lg:flex'
-          } h-full`}
+            mobileLeftOpen ? 'fixed top-12 bottom-0 left-0 z-40 flex shadow-2xl max-w-[85vw]' : 'hidden lg:flex h-full'
+          }`}
         >
           <LeftSidebar
             activeModule={activeModule}
@@ -1191,8 +1333,8 @@ export default function App() {
         {/* Center Viewport + Bottom Drawer */}
         <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
           {/* Viewport Engineering Toolbar */}
-          <div className="min-h-10 px-2 md:px-3 py-1 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
-            <div className="flex items-center gap-1.5">
+          <div className="min-h-10 px-2 md:px-3 py-1 bg-white border-b border-slate-200 flex flex-nowrap md:flex-wrap items-center justify-between gap-1.5 overflow-x-auto shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <div className="flex items-center bg-slate-100 p-0.5 rounded">
                 <button
                   type="button"
@@ -1305,7 +1447,11 @@ export default function App() {
               )}
               <button
                 type="button"
-                onClick={() => setMobileToolsOpen((v) => !v)}
+                onClick={() => {
+                  setMobileToolsOpen((v) => !v);
+                  setMobileLeftOpen(false);
+                  setMobileRightOpen(false);
+                }}
                 className={`flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border whitespace-nowrap shrink-0 ${
                   mobileToolsOpen
                     ? 'bg-blue-50 border-blue-300 text-blue-700'
@@ -1422,6 +1568,90 @@ export default function App() {
                   MEP &amp; Structure
                 </button>
 
+                <div
+                  className="flex items-center bg-slate-100 p-0.5 rounded border border-slate-200 shrink-0"
+                  role="group"
+                  aria-label="Isolated MEP 3D Views"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'All 3D' },
+                      { id: 'plumbing', label: 'Plumbing' },
+                      { id: 'electrical', label: 'Electrical' },
+                      { id: 'mechanical', label: 'Mechanical' },
+                    ] as const
+                  ).map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`disc-view-${item.id}`}
+                      onClick={() => {
+                        setDisciplineView(item.id);
+                        setWalkMode(false);
+                        if (item.id !== 'all') {
+                          setFloorFilter('all');
+                        }
+                      }}
+                      className={`px-1.5 py-0.5 text-[11px] font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                        disciplineView === item.id
+                          ? 'bg-slate-900 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-0.5 bg-blue-50/80 p-0.5 rounded border border-blue-200 shrink-0">
+                  <span className="hidden xl:inline text-[10px] font-semibold text-blue-800 px-1 whitespace-nowrap">
+                    Walk:
+                  </span>
+                  {(
+                    [
+                      { id: 'plumbing', label: 'Plumbing' },
+                      { id: 'electrical', label: 'Electrical' },
+                      { id: 'mechanical', label: 'Mechanical' },
+                    ] as const
+                  ).map((tour) => (
+                    <button
+                      key={tour.id}
+                      type="button"
+                      data-testid={`quick-walk-${tour.id}`}
+                      onClick={() => {
+                        setViewMode('3d');
+                        setWalkFocus(tour.id);
+                        setDisciplineView(tour.id);
+                        setWalkMode(true);
+                        setCameraPreset('walk');
+                        viewportRef.current?.setCameraPreset('walk');
+                      }}
+                      className={`px-1.5 py-0.5 text-[10.5px] font-semibold rounded whitespace-nowrap shrink-0 ${
+                        walkMode && walkFocus === tour.id
+                          ? 'bg-blue-600 text-white'
+                          : 'text-blue-700 hover:bg-blue-100'
+                      }`}
+                    >
+                      {tour.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  data-testid="desktop-solar-overlay-btn"
+                  title="Toggle 3D rooftop solar PV panel overlay & energy estimator"
+                  onClick={() => setSolarOverlayOn((v) => !v)}
+                  className={`flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border whitespace-nowrap shrink-0 ${
+                    solarOverlayOn
+                      ? 'bg-amber-400 border-amber-500 text-slate-950'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-amber-50'
+                  }`}
+                >
+                  <Sun className="w-3.5 h-3.5" />
+                  Solar
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1457,7 +1687,7 @@ export default function App() {
                 className="flex items-center gap-1 px-2 py-1 text-xs font-medium border border-blue-200 bg-blue-50 text-blue-800 rounded"
               >
                 <Building2 className="w-3.5 h-3.5 text-blue-600" />
-                30 Models
+                {ALL_BUILDING_PRESETS.length} Models
               </button>
               <button
                 type="button"
@@ -1537,6 +1767,22 @@ export default function App() {
                   </button>
                   <button
                     type="button"
+                    data-testid="mobile-solar-overlay-btn"
+                    onClick={() => {
+                      setSolarOverlayOn((v) => !v);
+                      setMobileToolsOpen(false);
+                    }}
+                    className={`flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border ${
+                      solarOverlayOn
+                        ? 'bg-amber-400 border-amber-500 text-slate-950'
+                        : 'bg-white border-slate-200 text-slate-700'
+                    }`}
+                  >
+                    <Sun className="w-3.5 h-3.5" />
+                    Solar Panels
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => {
                       setShowClashes((v) => !v);
                       setBottomTab('clashes');
@@ -1552,6 +1798,82 @@ export default function App() {
                     <AlertTriangle className="w-3.5 h-3.5" />
                     {clashes.length} Clashes
                   </button>
+                  <button
+                    type="button"
+                    data-testid="mobile-elevation-to-house-btn"
+                    onClick={() => {
+                      setStudioTab('elevation_to_house');
+                      setStudioOpen(true);
+                      setMobileToolsOpen(false);
+                    }}
+                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium rounded border bg-sky-50 border-sky-200 text-sky-800"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5" />
+                    Elevation -&gt; 3D
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1 w-full pt-0.5">
+                    <span className="text-[11px] font-semibold text-slate-500 mr-1">3D View:</span>
+                    {(
+                      [
+                        { id: 'all', label: 'All 3D' },
+                        { id: 'plumbing', label: 'Plumbing' },
+                        { id: 'electrical', label: 'Electrical' },
+                        { id: 'mechanical', label: 'Mechanical' },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`mobile-disc-view-${item.id}`}
+                        onClick={() => {
+                          setDisciplineView(item.id);
+                          setWalkMode(false);
+                          setMobileToolsOpen(false);
+                        }}
+                        className={`px-2 py-1 text-xs font-medium rounded border ${
+                          disciplineView === item.id
+                            ? 'bg-slate-900 border-slate-900 text-white'
+                            : 'bg-white border-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 w-full">
+                    <span className="text-[11px] font-semibold text-blue-700 mr-1">Walk Tour:</span>
+                    {(
+                      [
+                        { id: 'rooms', label: 'Rooms' },
+                        { id: 'plumbing', label: 'Plumbing' },
+                        { id: 'electrical', label: 'Electrical' },
+                        { id: 'mechanical', label: 'Mechanical' },
+                      ] as const
+                    ).map((tour) => (
+                      <button
+                        key={tour.id}
+                        type="button"
+                        data-testid={`mobile-walk-${tour.id}`}
+                        onClick={() => {
+                          setViewMode('3d');
+                          setWalkFocus(tour.id);
+                          setDisciplineView(tour.id === 'rooms' ? 'all' : tour.id);
+                          setWalkMode(true);
+                          setCameraPreset('walk');
+                          setBottomCollapsed(true);
+                          setMobileToolsOpen(false);
+                          viewportRef.current?.setCameraPreset('walk');
+                        }}
+                        className={`px-2 py-1 text-xs font-medium rounded border ${
+                          walkMode && walkFocus === tour.id
+                            ? 'bg-blue-600 border-blue-600 text-white'
+                            : 'bg-blue-50 border-blue-200 text-blue-800'
+                        }`}
+                      >
+                        {tour.label}
+                      </button>
+                    ))}
+                  </div>
                   <div className="flex items-center gap-1.5 w-full pt-0.5">
                     <Scissors className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                     <span className="text-[11px] text-slate-600 whitespace-nowrap">Cutaway</span>
@@ -1615,9 +1937,61 @@ export default function App() {
                 }
                 onExitWalk={() => {
                   setWalkMode(false);
+                  setWalkFocus('rooms');
                   setCameraPreset('iso');
                   viewportRef.current?.setCameraPreset('iso');
                 }}
+                disciplineView={disciplineView}
+                onChangeDisciplineView={setDisciplineView}
+                walkFocus={walkFocus}
+                onChangeWalkFocus={(focus) => {
+                  setWalkFocus(focus);
+                  if (focus === 'rooms') setDisciplineView('all');
+                  else setDisciplineView(focus);
+                }}
+                onStartWalkFocus={(focus) => {
+                  setViewMode('3d');
+                  setWalkFocus(focus);
+                  setDisciplineView(focus === 'rooms' ? 'all' : focus);
+                  setWalkMode(true);
+                  setCameraPreset('walk');
+                  setBottomCollapsed(true);
+                  viewportRef.current?.setCameraPreset('walk');
+                }}
+                rebarXray={rebarXray}
+                onToggleRebarXray={() => {
+                  setRebarXray((v) => !v);
+                  setLoadHeatmap(false);
+                }}
+                loadHeatmap={loadHeatmap}
+                onToggleLoadHeatmap={() => {
+                  setLoadHeatmap((v) => !v);
+                  setRebarXray(false);
+                }}
+                explodePct={explodePct}
+                onChangeExplodePct={setExplodePct}
+                sectionX={sectionX}
+                onChangeSectionX={setSectionX}
+                sectionZ={sectionZ}
+                onChangeSectionZ={setSectionZ}
+                pbrFinish={pbrFinish}
+                onChangePbrFinish={setPbrFinish}
+                solarStudyOn={solarStudyOn}
+                onToggleSolarStudy={() => setSolarStudyOn((v) => !v)}
+                solarSeason={solarSeason}
+                onChangeSolarSeason={setSolarSeason}
+                solarLatitude={solarLatitude}
+                onChangeSolarLatitude={setSolarLatitude}
+                solarOverlayOn={solarOverlayOn}
+                onToggleSolarOverlay={() => setSolarOverlayOn((v) => !v)}
+                highlightedElementIds={highlightedElementIds}
+                snagPins={snagPins}
+                snagPinMode={snagPinMode}
+                onToggleSnagPinMode={() => setSnagPinMode((v) => !v)}
+                onDropSnagPin={handleDropSnagPinFrom3D}
+                onOpenCompareModal={() => setCompareOpen(true)}
+                placedModels={placedModels}
+                onOpenModelLibrary={() => setModelLibraryOpen(true)}
               />
             ) : (
               <DrawingSheet2D
@@ -1656,6 +2030,7 @@ export default function App() {
               viewportRef.current?.focusPoint(pt);
             }}
             onAutoResolveClash={handleAutoResolveClash}
+            onAutoResolveAllClashes={handleAutoResolveAllClashes}
             simProgress={simProgress}
             onChangeSimProgress={(v) => {
               setSimPlaying(false);
@@ -1680,6 +2055,11 @@ export default function App() {
               exportPdfReport(project, quantities, boq, bbs, clashes, constructionPlan, unitSystem)
             }
             onExportGlb={() => viewportRef.current?.exportGlb()}
+            onExportDae={() => viewportRef.current?.exportDae()}
+            onExportObj={() => viewportRef.current?.exportObjMtl()}
+            onExportStl={() => viewportRef.current?.exportStl()}
+            onOpenComplianceReport={() => setComplianceOpen(true)}
+            onExportCompliancePdf={() => exportIfcCompliancePdf(complianceReport, unitSystem)}
             onApplyAiProposal={handleApplyAiProposal}
             onUpdatePackageTiers={handleUpdatePackageTiers}
             mepStructureView={mepStructureView}
@@ -1692,14 +2072,35 @@ export default function App() {
               setSelectedId(bimId);
               viewportRef.current?.focusPoint(pos);
             }}
+            highlightedElementIds={highlightedElementIds}
+            onHighlightElements={(ids) => {
+              setHighlightedElementIds(ids);
+              if (ids.length > 0) setViewMode('3d');
+            }}
+            snagPins={snagPins}
+            snagPinMode={snagPinMode}
+            onToggleSnagPinMode={() => {
+              setViewMode('3d');
+              setSnagPinMode((v) => !v);
+            }}
+            onAddSnagPin={handleAddSnagPin}
+            onUpdateSnagStatus={handleUpdateSnagStatus}
+            onUpdateSnagPhoto={handleUpdateSnagPhoto}
+            onDeleteSnagPin={handleDeleteSnagPin}
+            compareVariantId={compareVariantId}
+            onChangeCompareVariant={setCompareVariantId}
+            designComparison={designComparison}
+            onOpenCompareModal={() => setCompareOpen(true)}
+            onOpenClientPresentation={() => setClientPresentationOpen(true)}
+            onApplySpec={handleRegenerateProject}
           />
         </main>
 
         {/* Right Inspector Sidebar */}
         <div
           className={`${
-            mobileRightOpen ? 'fixed inset-y-12 right-0 z-30 flex shadow-xl max-w-[85vw]' : 'hidden lg:flex'
-          } h-full`}
+            mobileRightOpen ? 'fixed top-12 bottom-0 right-0 z-40 flex shadow-2xl max-w-[85vw]' : 'hidden lg:flex h-full'
+          }`}
         >
           <RightInspector
             activeModule={activeModule}
@@ -1723,7 +2124,6 @@ export default function App() {
           />
         </div>
       </div>
-      )}
 
       <BuildingStudioModal
         open={studioOpen}
@@ -1736,6 +2136,42 @@ export default function App() {
         }}
         onApplyPaintOnly={handleApplyPaintOnly}
         onRegenerate={handleRegenerateProject}
+      />
+      <CompareSplitModal
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        baseProject={project}
+        comparison={designComparison}
+        variantId={compareVariantId}
+        onChangeVariant={setCompareVariantId}
+        onApplyOptionB={handleRegenerateProject}
+      />
+      <ClientPresentationModal
+        open={clientPresentationOpen}
+        onClose={() => setClientPresentationOpen(false)}
+        project={project}
+        boq={boq}
+        constructionPlan={constructionPlan}
+        pbrFinish={pbrFinish}
+      />
+      <IfcComplianceModal
+        open={complianceOpen}
+        onClose={() => setComplianceOpen(false)}
+        report={complianceReport}
+        onExportPdf={() => exportIfcCompliancePdf(complianceReport, unitSystem)}
+        onExportIfc={() => exportIfc(project)}
+        onHighlightElements={(ids) => {
+          setHighlightedElementIds(ids);
+          if (ids.length > 0) setViewMode('3d');
+        }}
+      />
+      <ModelLibraryModal
+        open={modelLibraryOpen}
+        onClose={() => setModelLibraryOpen(false)}
+        placedModels={placedModels}
+        onPlaceModel={handlePlaceCatalogModel}
+        onRotatePlacedModel={handleRotateCatalogModel}
+        onDeletePlacedModel={handleDeleteCatalogModel}
       />
       <OfflineIndicator />
     </div>

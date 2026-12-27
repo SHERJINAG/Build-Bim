@@ -76,6 +76,8 @@ const MEP_CATS = new Set([
   'duct',
   'ac_unit',
   'db_panel',
+  'eb_meter',
+  'electric_motor',
 ]);
 
 function suggestResolution(dA: Discipline, dB: Discipline, catA: string, catB: string): string {

@@ -1,5 +1,8 @@
 export type UnitSystem = 'metric' | 'imperial';
 
+import type { CeilingVersionStyle, ElevationVersionStyle } from './ceilingElevationEngine';
+export type { CeilingVersionStyle, ElevationVersionStyle };
+
 export type BuildingType =
   | 'Residential House'
   | 'Modern Villa'
@@ -163,7 +166,12 @@ export type ElementCategory =
   | 'ac_unit'
   | 'duct'
   | 'diffuser'
-  | 'exhaust';
+  | 'exhaust'
+  | 'eb_meter'
+  | 'electric_motor';
+
+export type DisciplineViewMode = 'all' | 'plumbing' | 'electrical' | 'mechanical';
+export type WalkTourFocus = 'rooms' | 'plumbing' | 'electrical' | 'mechanical';
 
 export interface RebarSpec {
   mainBarDiaMm: number;
@@ -348,8 +356,11 @@ export interface ProjectSpec {
   steelGrade: 'Fe500' | 'Fe550';
   wallMaterial: WallMaterialType;
   foundationType: 'Isolated Footing' | 'Combined Footing' | 'Raft Foundation' | 'Pile Foundation';
+  soilCondition?: 'Standard Soil' | 'Soft Soil';
   roofStyle: RoofStyle;
   archCurveStyle?: 'Curved Modern' | 'Orthogonal Box';
+  ceilingStyle?: CeilingVersionStyle;
+  elevationStyle?: ElevationVersionStyle;
   interiorTier?: DesignPackageTier;
   exteriorTier?: DesignPackageTier;
   // Painting & Appearance Palette
@@ -582,13 +593,13 @@ export const BIM_MODULES: BimModuleMeta[] = [
 ];
 
 export const SIMULATION_STAGES: SimulationStage[] = [
-  { stage: 1, name: 'Site Prep & Excavation', description: 'Plot clearing, setting out, and foundation pit excavation', progressStart: 0, progressEnd: 12 },
-  { stage: 2, name: 'PCC & Footings', description: 'M10 levelling course, footing reinforcement, and RCC footings', progressStart: 12, progressEnd: 25 },
-  { stage: 3, name: 'Plinth & Ground RCC', description: 'Pedestals, backfilling, plinth beams, ground columns & first slab', progressStart: 25, progressEnd: 40 },
-  { stage: 4, name: 'Upper RCC Superstructure', description: 'Upper floor columns, beams, slabs, and staircase flights', progressStart: 40, progressEnd: 55 },
-  { stage: 5, name: 'Masonry, Aerocon & Openings', description: 'Blockwork/Aerocon panels, lintels, parapet, doors & windows', progressStart: 55, progressEnd: 70 },
-  { stage: 6, name: 'MEP Services Rough-In', description: 'Plumbing risers, toilets, electrical conduits, DBs & HVAC ducts', progressStart: 70, progressEnd: 82 },
-  { stage: 7, name: 'Interiors, Paint & Machinery', description: 'Painting, tiles, modular kitchen, furniture, pantry & machinery', progressStart: 82, progressEnd: 92 },
+  { stage: 1, name: 'Site Prep & Excavation', description: 'Plot clearing, setting out, and foundation pit excavation', progressStart: 0, progressEnd: 10 },
+  { stage: 2, name: 'PCC & Footings', description: 'M10 levelling course, footing reinforcement, and RCC footings', progressStart: 10, progressEnd: 24 },
+  { stage: 3, name: 'Plinth & Ground RCC', description: 'Ground columns & 1F slab shuttering, pour, hydration curing & formwork stripping', progressStart: 24, progressEnd: 42 },
+  { stage: 4, name: 'Upper RCC Superstructure', description: 'Upper floor columns, beams, slabs shuttering, pour, curing & de-shuttering', progressStart: 42, progressEnd: 60 },
+  { stage: 5, name: 'Masonry, Aerocon & Openings', description: 'Blockwork/Aerocon panels, lintels, parapet, doors & windows', progressStart: 60, progressEnd: 72 },
+  { stage: 6, name: 'MEP Services Rough-In', description: 'Plumbing risers, toilets, electrical conduits, DBs & HVAC ducts', progressStart: 72, progressEnd: 83 },
+  { stage: 7, name: 'Interiors, Paint & Machinery', description: 'Painting, tiles, modular kitchen, furniture, pantry & machinery', progressStart: 83, progressEnd: 92 },
   { stage: 8, name: 'Exterior, Facade & Handover', description: 'Elevation louvers, compound wall, gate, landscaping & parking', progressStart: 92, progressEnd: 100 },
 ];
 

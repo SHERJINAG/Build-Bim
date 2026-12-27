@@ -16,6 +16,7 @@ import {
   type StructuralGrid,
 } from './drawingAndTakeoff';
 import { computeRouteLengthM } from './quantities';
+import { buildRevisionStamp } from './eliteEngineering';
 import { floorLabel, formatInr, formatLength, SQM_TO_SQFT } from './units';
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -1011,6 +1012,26 @@ export function buildPdfReportDoc(
     12,
     58
   );
+  // Stamp crisp 21x21 QR Revision Matrix in top-right cover block
+  const revStamp = buildRevisionStamp(project, totalCost);
+  const qrSizeMm = 21;
+  const qrX = 176;
+  const qrY = 12;
+  doc.setDrawColor(148, 163, 184);
+  doc.rect(qrX - 1.5, qrY - 1.5, qrSizeMm + 3, qrSizeMm + 9);
+  doc.setFillColor(15, 23, 42);
+  for (let my = 0; my < 21; my++) {
+    for (let mx = 0; mx < 21; mx++) {
+      if (revStamp.qrMatrix[my][mx]) {
+        doc.rect(qrX + mx, qrY + my, 1, 1, 'F');
+      }
+    }
+  }
+  doc.setFontSize(6.5);
+  doc.setTextColor(51, 65, 85);
+  doc.text(pdfSafe(`${revStamp.revCode} | ${revStamp.hash}`), qrX + qrSizeMm / 2, qrY + qrSizeMm + 4, {
+    align: 'center',
+  });
   doc.line(12, 62, 198, 62);
 
   // Quick Key Quantities on Page 1
@@ -1445,14 +1466,14 @@ export function buildPdfReportDoc(
     );
   }
 
-  // Stamp footer page numbers
+  // Stamp footer page numbers + sheet revision code
   const pageCount = doc.getNumberOfPages();
   for (let p = 1; p <= pageCount; p++) {
     doc.setPage(p);
     doc.setFontSize(7);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      pdfSafe(`${project.spec.projectName} | BuildBIM AI Engineering Dossier | Page ${p} of ${pageCount}`),
+      pdfSafe(`${project.spec.projectName} | ${revStamp.revCode} (${revStamp.hash}) | BuildBIM AI Engineering Dossier | Page ${p} of ${pageCount}`),
       12,
       291
     );

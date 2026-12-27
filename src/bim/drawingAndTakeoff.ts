@@ -571,7 +571,7 @@ export function extractDetailedBreakdown(
       .reduce((s, d) => s + computeRouteLengthM(d), 0);
 
     const fixturesCount = fEls.filter((e) =>
-      ['toilet', 'urinal', 'shower', 'sink', 'tap', 'light_fixture', 'tube_light', 'fan', 'switch_socket', 'db_panel', 'ac_unit', 'diffuser', 'exhaust'].includes(e.category)
+      ['toilet', 'urinal', 'shower', 'sink', 'tap', 'light_fixture', 'tube_light', 'fan', 'switch_socket', 'db_panel', 'eb_meter', 'electric_motor', 'ac_unit', 'diffuser', 'exhaust'].includes(e.category)
     ).length;
     const wallShelvesCount = fEls.filter((e) => e.category === 'wall_shelf').length;
 

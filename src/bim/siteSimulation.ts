@@ -256,7 +256,7 @@ export function getActiveSimulationStage(simProgress: number): number {
   return st?.stage ?? (simProgress >= 100 ? 8 : 1);
 }
 
-export type SlabSubPhase = 'shuttering' | 'pouring' | 'curing';
+export type SlabSubPhase = 'shuttering' | 'pouring' | 'curing' | 'stripping';
 
 export interface SlabSubPhaseStatus {
   activeStage: number;
@@ -264,6 +264,37 @@ export interface SlabSubPhaseStatus {
   subPhase: SlabSubPhase | null;
   subPhaseLabel: string;
   subPhaseNorm: number;
+  curingDay?: number;
+  strengthPct?: number;
+}
+
+export interface ConcreteCuringVisualState {
+  colorHex: string;
+  roughness: number;
+  metalness: number;
+  waterOpacity: number;
+  gunnyColorHex: string;
+  dampRingOpacity: number;
+  equivDay: number;
+  strengthPct: number;
+}
+
+export interface FormworkStrippingState {
+  sideBoardTiltRad: number;
+  sideBoardOffsetM: number;
+  sideBoardDropM: number;
+  sideBoardOpacity: number;
+  plyDropM: number;
+  plyOpacity: number;
+  propDropM: number;
+  propScaleY: number;
+  propOpacity: number;
+  colClampDropM: number;
+  colPanelOpenOffsetM: number;
+  colPanelTiltRad: number;
+  colPanelOpacity: number;
+  curingWrapOpacity: number;
+  showFormwork: boolean;
 }
 
 export interface SimulationMilestoneMarker {
@@ -275,18 +306,121 @@ export interface SimulationMilestoneMarker {
   progress: number;
 }
 
-export const SLAB_SHUTTERING_END_FRAC = 0.42;
-export const SLAB_POURING_END_FRAC = 0.78;
+export const SLAB_SHUTTERING_END_FRAC = 0.34;
+export const SLAB_POURING_END_FRAC = 0.62;
+export const SLAB_CURING_END_FRAC = 0.86;
+
+function clamp01(v: number): number {
+  return Math.max(0, Math.min(1, v));
+}
+
+function lerpNum(a: number, b: number, t: number): number {
+  return a + (b - a) * clamp01(t);
+}
+
+function lerpHexColor(hexA: string, hexB: string, t: number): string {
+  const k = clamp01(t);
+  const a = parseInt(hexA.replace('#', ''), 16);
+  const b = parseInt(hexB.replace('#', ''), 16);
+  const ar = (a >> 16) & 255;
+  const ag = (a >> 8) & 255;
+  const ab = a & 255;
+  const br = (b >> 16) & 255;
+  const bg = (b >> 8) & 255;
+  const bb = b & 255;
+  const rr = Math.round(ar + (br - ar) * k);
+  const rg = Math.round(ag + (bg - ag) * k);
+  const rb = Math.round(ab + (bb - ab) * k);
+  return `#${((1 << 24) | (rr << 16) | (rg << 8) | rb).toString(16).slice(1)}`;
+}
+
+/**
+ * IS 456 inspired hydration curing visual state:
+ * 0.0 (Day 1 fresh wet slurry) -> 0.5 (Day 14 damp slate) -> 1.0 (Day 28 cured matte RCC).
+ */
+export function getConcreteCuringVisualState(curingNorm: number): ConcreteCuringVisualState {
+  const t = clamp01(curingNorm);
+  // Two-stage color & roughness progression for realistic glossy-to-matte transition
+  const colorHex =
+    t < 0.5
+      ? lerpHexColor('#3b4654', '#7e8d9e', t / 0.5)
+      : lerpHexColor('#7e8d9e', '#cbd5e1', (t - 0.5) / 0.5);
+  const gunnyColorHex =
+    t < 0.5
+      ? lerpHexColor('#5c3807', '#8b5a14', t / 0.5)
+      : lerpHexColor('#8b5a14', '#c2a878', (t - 0.5) / 0.5);
+  const roughness = lerpNum(0.15, 0.88, Math.pow(t, 0.85));
+  const metalness = lerpNum(0.12, 0.02, t);
+  const waterOpacity = lerpNum(0.72, 0.16, Math.pow(t, 0.85));
+  const dampRingOpacity = lerpNum(0.76, 0.18, Math.pow(t, 0.9));
+  const equivDay = Math.max(1, Math.min(28, Math.round(1 + t * 27)));
+  // Logarithmic IS 456 M25 strength gain approximation (Day 1 ~18%, Day 7 ~65%, Day 14 ~88%, Day 28 ~100%)
+  const strengthPct = Math.round(
+    Math.min(100, 18 + 82 * (1 - Math.exp(-3.1 * t)) / (1 - Math.exp(-3.1)))
+  );
+  return {
+    colorHex,
+    roughness: Number(roughness.toFixed(3)),
+    metalness: Number(metalness.toFixed(3)),
+    waterOpacity: Number(waterOpacity.toFixed(3)),
+    gunnyColorHex,
+    dampRingOpacity: Number(dampRingOpacity.toFixed(3)),
+    equivDay,
+    strengthPct,
+  };
+}
+
+/**
+ * Staggered formwork de-shuttering sequence per IS 456 stripping order:
+ * 1. Vertical edge side boards & column clamps loosen (0.00 - 0.42)
+ * 2. Column side panels slide open & slab centering plywood/runners drop (0.18 - 0.76)
+ * 3. MS Acro-Prop jacks retract/drop out in final wave (0.45 - 1.00)
+ */
+export function getFormworkStrippingState(stripNorm: number): FormworkStrippingState {
+  const s = clamp01(stripNorm);
+  const sideT = clamp01(s / 0.42);
+  const sideEase = sideT * sideT * (3 - 2 * sideT);
+
+  const plyT = clamp01((s - 0.22) / 0.52);
+  const plyEase = plyT * plyT * (3 - 2 * plyT);
+
+  const propT = clamp01((s - 0.45) / 0.55);
+  const propEase = propT * propT * (3 - 2 * propT);
+
+  const clampT = clamp01(s / 0.34);
+  const panelT = clamp01((s - 0.16) / 0.56);
+  const panelEase = panelT * panelT * (3 - 2 * panelT);
+
+  return {
+    sideBoardTiltRad: Number((sideEase * 0.78).toFixed(4)),
+    sideBoardOffsetM: Number((sideEase * 0.58).toFixed(4)),
+    sideBoardDropM: Number((sideEase * 0.32).toFixed(4)),
+    sideBoardOpacity: Number(lerpNum(1, 0, clamp01((s - 0.58) / 0.36)).toFixed(3)),
+    plyDropM: Number((plyEase * 0.95).toFixed(4)),
+    plyOpacity: Number(lerpNum(1, 0, clamp01((s - 0.62) / 0.34)).toFixed(3)),
+    propDropM: Number((propEase * 0.9).toFixed(4)),
+    propScaleY: Number(lerpNum(1, 0.28, propEase).toFixed(3)),
+    propOpacity: Number(lerpNum(1, 0, clamp01((s - 0.68) / 0.3)).toFixed(3)),
+    colClampDropM: Number((clampT * 0.65).toFixed(4)),
+    colPanelOpenOffsetM: Number((panelEase * 0.72).toFixed(4)),
+    colPanelTiltRad: Number((panelEase * 0.32).toFixed(4)),
+    colPanelOpacity: Number(lerpNum(1, 0, clamp01((s - 0.6) / 0.34)).toFixed(3)),
+    curingWrapOpacity: Number(lerpNum(1, 0, clamp01(s / 0.35)).toFixed(3)),
+    showFormwork: s < 0.97,
+  };
+}
 
 export const SIMULATION_MILESTONES: SimulationMilestoneMarker[] = [
   { id: 'ms-excavation', stage: 1, shortLabel: 'S1 Excav.', label: 'Stage 1: Site Clearing & Excavation', progress: 8 },
   { id: 'ms-footing', stage: 2, shortLabel: 'S2 Footings', label: 'Stage 2: PCC & RCC Footings', progress: 20 },
   { id: 'ms-s3-shut', stage: 3, subPhase: 'shuttering', shortLabel: '1F Shuttering', label: 'Stage 3a: Ground Columns & 1F Rebar / Shuttering', progress: 28 },
   { id: 'ms-s3-pour', stage: 3, subPhase: 'pouring', shortLabel: '1F Pouring', label: 'Stage 3b: Column & 1F Slab Concrete Pour', progress: 34 },
-  { id: 'ms-s3-cure', stage: 3, subPhase: 'curing', shortLabel: '1F Curing', label: 'Stage 3c: Column Hessian & 1F Ponding Curing', progress: 39 },
+  { id: 'ms-s3-cure', stage: 3, subPhase: 'curing', shortLabel: '1F Curing', label: 'Stage 3c: Hydration Color Curing & Ponding (Day 1–28)', progress: 39 },
+  { id: 'ms-s3-strip', stage: 3, subPhase: 'stripping', shortLabel: '1F Stripping', label: 'Stage 3d: Formwork De-Shuttering & Prop Removal', progress: 41 },
   { id: 'ms-s4-shut', stage: 4, subPhase: 'shuttering', shortLabel: 'Roof Shuttering', label: 'Stage 4a: Upper Columns & Slab Shuttering / Rebar', progress: 43 },
   { id: 'ms-s4-pour', stage: 4, subPhase: 'pouring', shortLabel: 'Roof Pouring', label: 'Stage 4b: Upper Columns & Slab Concrete Pour', progress: 49 },
-  { id: 'ms-s4-cure', stage: 4, subPhase: 'curing', shortLabel: 'Roof Curing', label: 'Stage 4c: Upper Column Hessian & Slab Curing', progress: 54 },
+  { id: 'ms-s4-cure', stage: 4, subPhase: 'curing', shortLabel: 'Roof Curing', label: 'Stage 4c: Upper Slab Hydration Curing & Ponding', progress: 54 },
+  { id: 'ms-s4-strip', stage: 4, subPhase: 'stripping', shortLabel: 'Roof Stripping', label: 'Stage 4d: Roof Formwork Stripping & Acro-Prop Removal', progress: 59 },
   { id: 'ms-masonry', stage: 5, shortLabel: 'S5 Masonry', label: 'Stage 5: Masonry, Cuplock Scaffold & Openings', progress: 65 },
   { id: 'ms-mep', stage: 6, shortLabel: 'S6 MEP', label: 'Stage 6: Plumbing, Conduits & HVAC Rough-In', progress: 78 },
   { id: 'ms-interior', stage: 7, shortLabel: 'S7 Interiors', label: 'Stage 7: Plaster, Paint, Fixtures & Interiors', progress: 88 },
@@ -325,7 +459,7 @@ export function getSlabSubPhaseStatus(simProgress: number): SlabSubPhaseStatus {
       stageFrac,
       subPhase: 'shuttering',
       subPhaseLabel: 'Shuttering & Rebar',
-      subPhaseNorm: Math.max(0, Math.min(1, stageFrac / SLAB_SHUTTERING_END_FRAC)),
+      subPhaseNorm: clamp01(stageFrac / SLAB_SHUTTERING_END_FRAC),
     };
   }
   if (stageFrac < SLAB_POURING_END_FRAC) {
@@ -334,25 +468,39 @@ export function getSlabSubPhaseStatus(simProgress: number): SlabSubPhaseStatus {
       stageFrac,
       subPhase: 'pouring',
       subPhaseLabel: 'Concrete Pouring',
-      subPhaseNorm: Math.max(
-        0,
-        Math.min(
-          1,
-          (stageFrac - SLAB_SHUTTERING_END_FRAC) /
-            (SLAB_POURING_END_FRAC - SLAB_SHUTTERING_END_FRAC)
-        )
+      subPhaseNorm: clamp01(
+        (stageFrac - SLAB_SHUTTERING_END_FRAC) /
+          (SLAB_POURING_END_FRAC - SLAB_SHUTTERING_END_FRAC)
       ),
     };
   }
+  if (stageFrac < SLAB_CURING_END_FRAC) {
+    const cureNorm = clamp01(
+      (stageFrac - SLAB_POURING_END_FRAC) /
+        (SLAB_CURING_END_FRAC - SLAB_POURING_END_FRAC)
+    );
+    const visual = getConcreteCuringVisualState(cureNorm);
+    return {
+      activeStage,
+      stageFrac,
+      subPhase: 'curing',
+      subPhaseLabel: `Curing · Day ${visual.equivDay} (${visual.strengthPct}%)`,
+      subPhaseNorm: cureNorm,
+      curingDay: visual.equivDay,
+      strengthPct: visual.strengthPct,
+    };
+  }
+  const stripNorm = clamp01(
+    (stageFrac - SLAB_CURING_END_FRAC) / (1 - SLAB_CURING_END_FRAC)
+  );
   return {
     activeStage,
     stageFrac,
-    subPhase: 'curing',
-    subPhaseLabel: 'Ponding Curing',
-    subPhaseNorm: Math.max(
-      0,
-      Math.min(1, (stageFrac - SLAB_POURING_END_FRAC) / (1 - SLAB_POURING_END_FRAC))
-    ),
+    subPhase: 'stripping',
+    subPhaseLabel: `Formwork Stripping (${Math.round(stripNorm * 100)}%)`,
+    subPhaseNorm: stripNorm,
+    curingDay: 28,
+    strengthPct: 100,
   };
 }
 
@@ -724,9 +872,9 @@ export function getSiteStations(project: BimProject): {
     waterStation: [-halfW + 1.4, 0.02, halfL - 1.5],
     canteenZone: [-halfW - 2.6, 0.02, halfL - 4.2],
     stockpileZone: [halfW - 1.6, 0.02, halfL - 1.8],
-    mixerPad: [halfW + 2.6, 0.02, halfL + 1.8],
+    mixerPad: [halfW + 3.8, 0.02, halfL - 3.6],
     craneBase: [halfW + 2.4, 0.02, -halfL * 0.25],
-    suvParking: [-halfW - 2.8, 0.02, halfL + 4.0],
+    suvParking: [-halfW - 3.2, 0.02, halfL + 4.0],
   };
 }
 

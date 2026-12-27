@@ -16,6 +16,12 @@ import {
   M_TO_FT,
   SQM_TO_SQFT,
 } from './units';
+import {
+  getUnderStairMeta,
+  parseShowcaseFeature,
+  parseUnderStairIdea,
+  resolveUnderStairIdea,
+} from './showcaseHouseEngine';
 
 export function computeRouteLengthM(el: BimElement): number {
   if (el.routePoints && el.routePoints.length >= 2) {
@@ -60,21 +66,24 @@ export function extractBBS(project: BimProject): BbsRow[] {
   const beams = project.elements.filter((e) => e.category === 'beam');
   const slabs = project.elements.filter((e) => e.category === 'slab');
 
-  if (footings.length > 0) {
-    const f0 = footings[0];
+  const shallowFootings = footings.filter((e) => e.shapeProfile !== 'cylindrical');
+  const boredPiles = footings.filter((e) => e.shapeProfile === 'cylindrical');
+
+  if (shallowFootings.length > 0) {
+    const f0 = shallowFootings[0];
     const spec = f0.rebarSpec;
     const dia = spec?.mainBarDiaMm ?? 12;
     const cover = (spec?.coverMm ?? 50) / 1000;
-    const avgW = footings.reduce((s, f) => s + f.dimensions[0], 0) / footings.length;
-    const avgD = footings.reduce((s, f) => s + f.dimensions[2], 0) / footings.length;
+    const avgW = shallowFootings.reduce((s, f) => s + f.dimensions[0], 0) / shallowFootings.length;
+    const avgD = shallowFootings.reduce((s, f) => s + f.dimensions[2], 0) / shallowFootings.length;
     const barsPerDir = Math.max(6, Math.ceil((avgW - 2 * cover) / 0.15) + 1);
-    const numBars = footings.length * barsPerDir * 2;
+    const numBars = shallowFootings.length * barsPerDir * 2;
     const cutLen = Number((avgW - 2 * cover + 0.3).toFixed(2));
     const totalLen = Number((numBars * cutLen).toFixed(2));
     const unitWt = Number(((dia * dia) / 162).toFixed(3));
     rows.push({
       barMark: 'F-01',
-      memberGroup: `Footings (${footings.length} Nos)`,
+      memberGroup: `Footings & Pile Caps (${shallowFootings.length} Nos)`,
       shape: `U-Hook Mesh (${avgW.toFixed(2)}×${avgD.toFixed(2)}m)`,
       barDiaMm: dia,
       steelGrade: project.spec.steelGrade,
@@ -83,6 +92,52 @@ export function extractBBS(project: BimProject): BbsRow[] {
       totalLengthM: totalLen,
       unitWeightKgPerM: unitWt,
       totalWeightKg: Number((totalLen * unitWt).toFixed(1)),
+    });
+  }
+
+  if (boredPiles.length > 0) {
+    const p0 = boredPiles[0];
+    const pSpec = p0.rebarSpec;
+    const mainDia = pSpec?.mainBarDiaMm ?? 16;
+    const barsPerPile = pSpec?.mainBarCount ?? 6;
+    const avgDepth = boredPiles.reduce((s, p) => s + p.dimensions[1], 0) / boredPiles.length;
+    const avgDiaM = boredPiles.reduce((s, p) => s + p.dimensions[0], 0) / boredPiles.length;
+    const cutLenMain = Number((avgDepth + 0.65).toFixed(2));
+    const numMain = boredPiles.length * barsPerPile;
+    const totalLenMain = Number((numMain * cutLenMain).toFixed(2));
+    const unitWtMain = Number(((mainDia * mainDia) / 162).toFixed(3));
+    rows.push({
+      barMark: 'P-01',
+      memberGroup: `Deep Bored RCC Piles (${boredPiles.length} Piles)`,
+      shape: `Circular Cage Vertical + 650mm Pile Cap Anchorage`,
+      barDiaMm: mainDia,
+      steelGrade: project.spec.steelGrade,
+      numBars: numMain,
+      cutLengthM: cutLenMain,
+      totalLengthM: totalLenMain,
+      unitWeightKgPerM: unitWtMain,
+      totalWeightKg: Number((totalLenMain * unitWtMain).toFixed(1)),
+    });
+
+    const spiralDia = pSpec?.stirrupDiaMm ?? 8;
+    const pitchM = (pSpec?.stirrupSpacingMm ?? 150) / 1000;
+    const ringDiaM = Math.max(0.22, avgDiaM - 0.1);
+    const ringPerim = Math.PI * ringDiaM + 0.12;
+    const turnsPerPile = Math.ceil(avgDepth / pitchM);
+    const numTurns = boredPiles.length * turnsPerPile;
+    const totalLenSpiral = Number((numTurns * ringPerim).toFixed(2));
+    const unitWtSpiral = Number(((spiralDia * spiralDia) / 162).toFixed(3));
+    rows.push({
+      barMark: 'P-02',
+      memberGroup: `Bored Pile Helical Spiral Links (${Math.round(avgDiaM * 1000)}mm Dia)`,
+      shape: `Continuous Helical Spiral @${pSpec?.stirrupSpacingMm ?? 150}c/c`,
+      barDiaMm: spiralDia,
+      steelGrade: project.spec.steelGrade,
+      numBars: numTurns,
+      cutLengthM: Number(ringPerim.toFixed(2)),
+      totalLengthM: totalLenSpiral,
+      unitWeightKgPerM: unitWtSpiral,
+      totalWeightKg: Number((totalLenSpiral * unitWtSpiral).toFixed(1)),
     });
   }
 
@@ -276,19 +331,42 @@ export function extractQuantities(
     'm³'
   );
 
-  // 3. Footings & Pedestals Concrete
-  const ftg = [...byCat('footing'), ...byCat('pedestal')];
+  // 3. Footings, Pile Caps, Pedestals & Deep Bored Cast-in-Situ RCC Piles Concrete
+  const boredPiles = byCat('footing').filter((e) => e.shapeProfile === 'cylindrical');
+  const pilVol = boredPiles.reduce((s, p) => {
+    const r = (p.dimensions[0] + p.dimensions[2]) / 4;
+    return s + Math.PI * r * r * p.dimensions[1];
+  }, 0);
+  const pileCapsAndFootings = byCat('footing').filter((e) => e.shapeProfile !== 'cylindrical');
+  const ftg = [...pileCapsAndFootings, ...byCat('pedestal')];
   const ftgVol = ftg.reduce((s, e) => s + e.dimensions[0] * e.dimensions[1] * e.dimensions[2], 0);
+  const hasPileCaps = pileCapsAndFootings.some((e) => e.name.toLowerCase().includes('pile cap'));
   pushItem(
     'Q-FTG',
     'Foundation Concrete',
     'Foundation',
     'Foundation',
-    `RCC ${project.spec.concreteGrade} Footings & Pedestals`,
+    hasPileCaps
+      ? `RCC ${project.spec.concreteGrade} Footings, Cast-in-Situ Pile Caps & Pedestals`
+      : `RCC ${project.spec.concreteGrade} Footings & Pedestals`,
     `${ftg.length} elements × Σ(L × W × H)`,
     ftgVol,
     'm³'
   );
+
+  if (boredPiles.length > 0) {
+    const totalPileRunM = boredPiles.reduce((s, p) => s + p.dimensions[1], 0);
+    pushItem(
+      'Q-PIL',
+      'Deep Bored Pile Foundation',
+      'Foundation',
+      'Foundation',
+      `Deep Bored Cast-in-Situ RCC ${project.spec.concreteGrade} Perimeter & Column Piles`,
+      `${boredPiles.length} bored piles (${totalPileRunM.toFixed(1)} r.m total) × π × r² × L`,
+      pilVol,
+      'm³'
+    );
+  }
 
   // 4. Columns, Beams, Slabs, Lintels, Stairs RCC
   const cols = byCat('column');
@@ -429,6 +507,18 @@ export function extractQuantities(
     `18mm plywood soffits, side boards & MS Acro-Prop jacks (${slabs.length} slabs, ${beams.length} beams, ${stairs.length} stairs)`,
     shutteringArea,
     'm²'
+  );
+  const totalConcreteM3 = pccVol + ftgVol + pilVol + colVol + beamVol + slabVol + stairVol;
+  const sandTonnes = Number((totalConcreteM3 * 0.45 * 1.6).toFixed(2));
+  pushItem(
+    'Q-SAND',
+    'Sand & Aggregates',
+    'Structural',
+    'All Floors',
+    'Washed Zone-II Manufactured Sand (M-Sand) / River Sand for Concrete & Mortar',
+    `Calculated sand tonnage (${sandTonnes} Tonnes)`,
+    Math.max(4.5, sandTonnes),
+    'Tonnes'
   );
 
   // 4a-ii. Slab Concrete Pouring, Line Pumping, Needle Vibration & Ponding Curing
@@ -702,31 +792,42 @@ export function extractQuantities(
   // 8. Plastering & Painting (Both faces of masonry walls + Aerocon faces + ceiling minus dado)
   const netPlasterArea = Math.max(
     10,
-    2 * wallFaceArea - 2 * openingArea * masonryShare + slabArea * 0.65 - dadoArea * 0.5
+    2 * wallFaceArea - 2 * openingArea * masonryShare - dadoArea * 0.5
   );
   pushItem(
     'Q-PLS',
-    'Finishes',
+    'Plastering',
     'Architectural',
     'All Floors',
-    'Cement Plastering (12mm Int + 15mm Ext + Ceiling)',
-    `2×Blockwork Face - Openings + Ceiling - Dado`,
+    'Internal & External Cement Wall Plastering (12mm Int + 15mm Ext CM 1:4)',
+    `2×Blockwork Face - Openings - Dado`,
     netPlasterArea,
     'm²'
   );
-  const paintArea = Math.max(10, netPlasterArea + 2 * netAeroconArea);
+  const ceilPlasterArea = Math.max(6, slabArea * 0.65);
+  pushItem(
+    'Q-PLS-CEIL',
+    'Plastering',
+    'Architectural',
+    'All Floors',
+    'RCC Ceiling Neat Cement Plastering & Punning (6mm CM 1:3)',
+    `65% × Gross Slab Soffit Area`,
+    ceilPlasterArea,
+    'm²'
+  );
+  const paintArea = Math.max(10, netPlasterArea + ceilPlasterArea + 2 * netAeroconArea);
   pushItem(
     'Q-PNT',
     'Finishes',
     'Architectural',
     'All Floors',
     `Painting (${project.spec.exteriorPaintColor} Ext / ${project.spec.interiorPaintColor} Int)`,
-    `Plastered Masonry + Aerocon Panel Faces`,
+    `Plastered Masonry + Ceiling + Aerocon Panel Faces`,
     paintArea,
     'm²'
   );
 
-  // 9. Flooring Tiles / Epoxy (Exclude Open-to-Below High-Bay Voids!)
+  // 9. Flooring Tiles / Epoxy + Skirting & Grouting (Exclude Open-to-Below High-Bay Voids!)
   const activeRooms = project.rooms.filter((r) => !r.isVoid);
   const roomFloorArea = activeRooms.reduce((s, r) => s + r.width * r.depth, 0);
   const tileArea = roomFloorArea > 0 ? roomFloorArea : slabArea * 0.85;
@@ -742,6 +843,19 @@ export function extractQuantities(
     tileArea,
     'm²'
   );
+  const tileSkirtingM = activeRooms.reduce((s, r) => s + 2 * (r.width + r.depth) * 0.72, 0);
+  if (tileSkirtingM > 2) {
+    pushItem(
+      'Q-TIL-SKR',
+      'Flooring & Tiling',
+      'Interior',
+      'All Floors',
+      '100mm Vitrified Tile Skirting, Polymer Adhesive & Epoxy Grouting',
+      `${activeRooms.length} rooms × Net Perimeter × 0.1m`,
+      tileSkirtingM,
+      'm'
+    );
+  }
 
   // 10. Doors, Rolling Shutters & Windows
   pushItem(
@@ -1042,6 +1156,32 @@ export function extractQuantities(
       'Nos'
     );
   }
+  const ebMeters = byCat('eb_meter');
+  if (ebMeters.length > 0) {
+    pushItem(
+      'Q-EB-MTR',
+      'Electrical',
+      'Electrical',
+      'Ground Floor',
+      'Electricity Board (EB) 3-Phase Digital Service Meter Board & Pillar',
+      `Count of utility EB service meter panels & UG service cable`,
+      ebMeters.length,
+      'Nos'
+    );
+  }
+  const electricMotors = byCat('electric_motor');
+  if (electricMotors.length > 0) {
+    pushItem(
+      'Q-MOT-PMP',
+      'Mechanical & Pumping',
+      'Electrical',
+      'Ground Floor',
+      'Electric Water Lifting Motor (1.5HP/3HP TEFC) w/ DOL Starter & NRV',
+      `Count of electric water motor & starter assemblies`,
+      electricMotors.length,
+      'Nos'
+    );
+  }
 
   // 14. HVAC Ducts, Exhausts & AC Units
   const ducts = byCat('duct');
@@ -1161,6 +1301,137 @@ export function extractQuantities(
     );
   }
 
+  // 18. Showcase Houses v3 Additions: Under-Stair, Sit-Out Slab & Grill, Waterproofing,
+  //     Wardrobes, Photo Points, Designer Tiles & Compound Play Area
+  const underStairEls = project.elements.filter((e) => parseShowcaseFeature(e) === 'under_stair');
+  if (underStairEls.length > 0) {
+    const idea = parseUnderStairIdea(underStairEls[0]) ?? resolveUnderStairIdea(project.spec);
+    const meta = getUnderStairMeta(idea);
+    pushItem(
+      'Q-UST',
+      'Under-Staircase Innovation',
+      'Interior',
+      'Ground Floor',
+      `Under-Stair Fit-Out: ${meta.label}`,
+      `${underStairEls.length} custom built-in under-staircase assembly`,
+      underStairEls.length,
+      'Nos'
+    );
+  }
+
+  const sitOutSlabs = project.elements.filter((e) => parseShowcaseFeature(e) === 'sit_out_slab');
+  if (sitOutSlabs.length > 0) {
+    const sitArea = sitOutSlabs.reduce((s, e) => s + e.dimensions[0] * e.dimensions[2], 0);
+    pushItem(
+      'Q-SIT-SLB',
+      'Exterior Sit-Out & Porch',
+      'Exterior',
+      'Ground Floor',
+      'Sit-Out RCC Slab, Granite Anti-Skid Deck Tile & Steps',
+      `${sitOutSlabs.length} sit-out deck × Σ(L × W)`,
+      sitArea,
+      'm²'
+    );
+  }
+
+  const sitOutGrills = project.elements.filter((e) => parseShowcaseFeature(e) === 'sit_out_grill');
+  if (sitOutGrills.length > 0) {
+    const grillLen = sitOutGrills.reduce((s, e) => s + e.dimensions[0] + 2 * e.dimensions[2] - 1.1, 0);
+    const benchCount = project.elements.filter((e) => parseShowcaseFeature(e) === 'sit_out_bench').length;
+    pushItem(
+      'Q-SIT-GRL',
+      'Exterior Sit-Out & Porch',
+      'Exterior',
+      'Ground Floor',
+      `Sit-Out Perimeter Safety Grill, Posts & Lounge Seating (${benchCount} Bench)`,
+      `Perimeter railing excl. entry opening`,
+      Math.max(2, grillLen),
+      'm'
+    );
+  }
+
+  const roofWpEls = project.elements.filter((e) => parseShowcaseFeature(e) === 'roof_waterproofing');
+  if (roofWpEls.length > 0) {
+    const rfArea = roofWpEls.reduce((s, e) => s + e.dimensions[0] * e.dimensions[2], 0);
+    pushItem(
+      'Q-WP-RF',
+      'Waterproofing',
+      'Architectural',
+      'Terrace Roof',
+      'Roof Waterproofing (Brick-Bat Coba + Elastomeric Cool-Roof Membrane & Cove)',
+      `${roofWpEls.length} roof zone × Σ(L × W)`,
+      rfArea,
+      'm²'
+    );
+  }
+
+  const toiletWpEls = project.elements.filter((e) => parseShowcaseFeature(e) === 'toilet_waterproofing');
+  if (toiletWpEls.length > 0) {
+    const tlArea = toiletWpEls.reduce(
+      (s, e) => s + e.dimensions[0] * e.dimensions[2] + 2 * (e.dimensions[0] + e.dimensions[2]) * 1.8,
+      0
+    );
+    pushItem(
+      'Q-WP-TL',
+      'Waterproofing',
+      'Plumbing',
+      'All Floors',
+      'Toilet Wet-Area Waterproofing (Floor + 1.8m Wall Upturn Membrane)',
+      `${toiletWpEls.length} bathrooms × (Floor + 1.8m Wall Upturn)`,
+      tlArea,
+      'm²'
+    );
+  }
+
+  const wardrobeEls = byCat('wardrobe');
+  if (wardrobeEls.length > 0) {
+    const wrdArea = wardrobeEls.reduce(
+      (s, e) => s + Math.max(e.dimensions[0], e.dimensions[2]) * e.dimensions[1],
+      0
+    );
+    pushItem(
+      'Q-WRD',
+      'Bedroom Wardrobes',
+      'Interior',
+      'All Floors',
+      'Floor-to-Ceiling Modular Bedroom Wardrobes w/ Mirror & Loft',
+      `${wardrobeEls.length} wardrobes × Σ(W × H)`,
+      wrdArea,
+      'm²'
+    );
+  }
+
+  const photoEls = project.elements.filter((e) => parseShowcaseFeature(e) === 'wall_photo');
+  if (photoEls.length > 0) {
+    pushItem(
+      'Q-PHO',
+      'Wall Art & Photo Points',
+      'Interior',
+      'All Floors',
+      'Framed Placeholder Wall Photo Gallery Points & Concealed Hooks',
+      `${photoEls.length} curated wall photo frames`,
+      photoEls.length,
+      'Nos'
+    );
+  }
+
+  const extBayEls = project.elements.filter((e) =>
+    e.notes?.includes('ext_rear_utility_bay')
+  );
+  if (extBayEls.length > 0) {
+    const bayArea = extBayEls.reduce((s, e) => s + e.dimensions[0] * e.dimensions[2], 0);
+    pushItem(
+      'Q-EXT-BAY',
+      'External Rear Wash Bay & Bath',
+      'Exterior',
+      'Ground Floor',
+      'External Rear Utility Wash Bay Apron, Shade Pergola & Granite Counter',
+      `${extBayEls.length} outdoor rear bay deck × Σ(L × W)`,
+      bayArea,
+      'm²'
+    );
+  }
+
   return items;
 }
 
@@ -1206,9 +1477,11 @@ export function extractBOQ(
     string,
     { section: string; spec: string; rateInr: number; materialShare: number; tierScope?: 'int' | 'hnd' | 'ext' }
   > = {
+    'Q-SAND': { section: '1. Earthwork & Foundation', spec: 'Washed Zone-II Manufactured Sand (M-Sand) / River Sand for concrete, brickwork & plastering', rateInr: 1650, materialShare: 0.85 },
     'Q-EXC': { section: '1. Earthwork & Foundation', spec: 'Excavation in ordinary/hard soil up to 1.8m depth incl. shoring & dewatering', rateInr: 420, materialShare: 0.12 },
     'Q-PCC': { section: '1. Earthwork & Foundation', spec: '1:3:6 M10 Plain Cement Concrete bed with 40mm coarse aggregate', rateInr: 5600, materialShare: 0.76 },
-    'Q-FTG': { section: '1. Earthwork & Foundation', spec: `Ready-mix ${project.spec.concreteGrade} concrete for footings & pedestals incl. shuttering`, rateInr: 7200, materialShare: 0.74 },
+    'Q-FTG': { section: '1. Earthwork & Foundation', spec: `Ready-mix ${project.spec.concreteGrade} concrete for footings, cast-in-situ pile caps & pedestals incl. shuttering`, rateInr: 7200, materialShare: 0.74 },
+    'Q-PIL': { section: '1. Earthwork & Foundation', spec: `Deep bored cast-in-situ RCC ${project.spec.concreteGrade} piles (rotary tripod boring, bentonite stabilization & tremie concrete pour)`, rateInr: 11800, materialShare: 0.64 },
     'Q-COL': { section: '2. RCC Superstructure', spec: `IS 456 ${project.spec.concreteGrade} Ready-Mix Concrete (RMC) Supply for RCC Columns`, rateInr: 7400, materialShare: 0.78 },
     'Q-COL-FRM': { section: '2. RCC Superstructure', spec: '18mm phenolic plywood column boxes, MS channel clamp yokes, tie-rods, deshuttering release oil & plumb push-pull props', rateInr: 680, materialShare: 0.52 },
     'Q-COL-PR': { section: '2. RCC Superstructure', spec: 'Tower crane kibble / chute-hopper pouring in lifts, 40mm needle vibrator compaction & 14-day damp hessian gunny-bag curing', rateInr: 1480, materialShare: 0.28 },
@@ -1226,10 +1499,12 @@ export function extractBOQ(
     'Q-MSN': { section: '4. Masonry & Wall Systems', spec: `Blockwork / Clay Brick masonry in CM 1:5 with internal trestle staging & curing`, rateInr: 6800, materialShare: 0.72 },
     'Q-AER': { section: '4. Masonry & Wall Systems', spec: 'HIL Aerocon 100mm tongue-and-groove prefab panels w/ GI channels & sealant', rateInr: 2150, materialShare: 0.78 },
     'Q-SCF': { section: '4. Masonry & Wall Systems', spec: 'Double-row tubular MS cuplock scaffolding, diagonal cross-bracing, timber/steel catwalk planks, toe-boards, guardrails & emerald HDPE safety net', rateInr: 285, materialShare: 0.48 },
-    'Q-DADO': { section: '4. Masonry & Wall Systems', spec: 'Digital glazed ceramic wall dado tiles up to 2.1m height in toilets & pantry', rateInr: 1280, materialShare: 0.70, tierScope: 'int' },
-    'Q-PLS': { section: '4. Masonry & Wall Systems', spec: '12mm/15mm CM 1:4 plastering with chicken mesh at RCC-masonry joints', rateInr: 360, materialShare: 0.56, tierScope: 'ext' },
+    'Q-DADO': { section: '4B. Plastering & Tiling', spec: 'Digital glazed ceramic wall dado tiles up to 2.1m height in toilets & pantry w/ tile spacer grout', rateInr: 1280, materialShare: 0.70, tierScope: 'int' },
+    'Q-PLS': { section: '4B. Plastering & Tiling', spec: '12mm internal / 15mm external waterproof CM 1:4 cement plastering with chicken mesh at RCC-masonry joints', rateInr: 360, materialShare: 0.56, tierScope: 'ext' },
+    'Q-PLS-CEIL': { section: '4B. Plastering & Tiling', spec: '6mm CM 1:3 neat ceiling plastering, hacking, bonding slurry & sponge trowel finishing', rateInr: 310, materialShare: 0.50, tierScope: 'int' },
     'Q-PNT': { section: '4. Masonry & Wall Systems', spec: `2 coats putty, 1 primer, 2 coats emulsion (${project.spec.exteriorPaintColor} / ${project.spec.interiorPaintColor})`, rateInr: 245, materialShare: 0.62, tierScope: 'ext' },
-    'Q-FLR': { section: '4. Masonry & Wall Systems', spec: 'Double-charged vitrified / epoxy industrial screed & anti-skid toilet flooring', rateInr: 1450, materialShare: 0.71, tierScope: 'int' },
+    'Q-FLR': { section: '4B. Plastering & Tiling', spec: 'Double-charged vitrified / epoxy industrial screed & anti-skid toilet flooring laid over 25mm CM bedding', rateInr: 1450, materialShare: 0.71, tierScope: 'int' },
+    'Q-TIL-SKR': { section: '4B. Plastering & Tiling', spec: '100mm flush vitrified tile skirting with polymer-modified adhesive & stain-proof epoxy grouting', rateInr: 285, materialShare: 0.68, tierScope: 'int' },
     'Q-DOR': { section: '5. Joinery & Interiors', spec: 'Teakwood, fire-rated steel, aluminum & WPC doors w/ SS hardware', rateInr: 28500, materialShare: 0.80, tierScope: 'int' },
     'Q-SHT': { section: '5. Joinery & Interiors', spec: 'Heavy-duty galvanized motorized industrial rolling shutter w/ guide channels', rateInr: 6400, materialShare: 0.82 },
     'Q-WIN': { section: '5. Joinery & Interiors', spec: 'UPVC / Aluminium glazed sliding windows & toilet ventilators w/ mesh', rateInr: 14200, materialShare: 0.80, tierScope: 'ext' },
@@ -1249,6 +1524,8 @@ export function extractBOQ(
     'Q-ELC-C': { section: '6. MEP Services', spec: '25mm heavy-duty FRLS PVC conduit laying in slab & wall chases', rateInr: 165, materialShare: 0.65 },
     'Q-ELC-W': { section: '6. MEP Services', spec: 'Polycab/Finolex FRLS copper wiring pulled through conduits', rateInr: 92, materialShare: 0.78 },
     'Q-ELC-D': { section: '6. MEP Services', spec: 'Schneider/Havells 3-phase DB, MCBs, modular switchboards, LED panels & BLDC fans', rateInr: 6800, materialShare: 0.76, tierScope: 'int' },
+    'Q-EB-MTR': { section: '6. MEP Services', spec: 'EB/TANGEDCO approved IP65 CRCA service meter board pillar, 3-phase bi-directional digital kWh meter, 63A HRC cutout & armoured UG service feeder', rateInr: 24500, materialShare: 0.74 },
+    'Q-MOT-PMP': { section: '6. MEP Services', spec: 'Crompton/Kirloskar 1.5–3HP TEFC single/three-phase electric monoblock water lifting motor on RCC plinth w/ DOL starter, dry-run relay & brass NRV', rateInr: 22800, materialShare: 0.78 },
     'Q-TUB': { section: '6. MEP Services', spec: 'Philips/Crompton 20W 4ft polycarbonate LED tube lights & industrial twin battens', rateInr: 950, materialShare: 0.78, tierScope: 'int' },
     'Q-STLGT': { section: '7. External Site & Utilities', spec: '5.2m octagonal GI pole w/ 60W IP66 COB LED street luminaire & concrete plinth', rateInr: 18500, materialShare: 0.76, tierScope: 'ext' },
     'Q-SIGN': { section: '7. External Site & Utilities', spec: 'Powder-coated ACP fascia signboard frame w/ backlit 3D CNC acrylic lettering & LED driver', rateInr: 48000, materialShare: 0.78, tierScope: 'ext' },
@@ -1257,6 +1534,14 @@ export function extractBOQ(
     'Q-CMP-IND': { section: '8. Industrial Estate Campus', spec: 'Campus PEB production sheds, logistics warehouses & admin civil/plinth/flooring/MEP shell', rateInr: 14200, materialShare: 0.72 },
     'Q-CMP-CAN': { section: '8. Industrial Estate Campus', spec: 'Industrial workers canteen & mess dining block w/ SS kitchen, exhaust & tiled hall', rateInr: 16800, materialShare: 0.72 },
     'Q-CMP-HST': { section: '8. Industrial Estate Campus', spec: 'College-style multi-floor boys & girls hostel blocks w/ dormitories, corridor balconies, stairs & OHT', rateInr: 19500, materialShare: 0.70 },
+    'Q-UST': { section: '5B. Showcase & Lifestyle Upgrades', spec: 'Custom-built innovative under-staircase interior fit-out incl. joinery, hardware, finishes & warm LED lighting', rateInr: 49500, materialShare: 0.72, tierScope: 'int' },
+    'Q-SIT-SLB': { section: '7. External Site & Utilities', spec: 'Extended M25 RCC sit-out slab with flamed granite anti-skid outdoor deck tiles, nosing & twin entry steps', rateInr: 4450, materialShare: 0.68, tierScope: 'ext' },
+    'Q-SIT-GRL': { section: '7. External Site & Utilities', spec: 'Powder-coated MS vertical safety grill railing around sit-out, Burma teak top cap, corner posts & lounge bench', rateInr: 3150, materialShare: 0.74, tierScope: 'ext' },
+    'Q-WP-RF': { section: '4C. Waterproofing Systems', spec: 'Brick-bat coba sloped bed, 150mm corner vatta fillet, 2-coat elastomeric PU waterproofing & cool-roof reflective SRI coat', rateInr: 920, materialShare: 0.64 },
+    'Q-WP-TL': { section: '4C. Waterproofing Systems', spec: '2-coat polymeric flexible cementitious waterproofing membrane across toilet sunken floor & 1.8m vertical wall upturn w/ pond test', rateInr: 740, materialShare: 0.62 },
+    'Q-WRD': { section: '5B. Showcase & Lifestyle Upgrades', spec: 'HDHMR dual-tone floor-to-ceiling hinged/sliding bedroom wardrobe w/ tinted mirror panel, soft-close channels & overhead loft', rateInr: 14800, materialShare: 0.76, tierScope: 'int' },
+    'Q-PHO': { section: '5B. Showcase & Lifestyle Upgrades', spec: 'Curated wall-mounted framed placeholder art/photo gallery points incl. matte mount, acrylic glass & concealed wall cleats', rateInr: 3600, materialShare: 0.78, tierScope: 'int' },
+    'Q-EXT-BAY': { section: '7B. External Rear Bathroom & Wash Bay', spec: 'Anti-skid flamed granite outdoor rear utility wash bay floor apron, lean-to weatherproof pergola & granite scrubbing counter', rateInr: 3450, materialShare: 0.70, tierScope: 'ext' },
   };
 
   const boq: BoqItem[] = [];
@@ -1286,7 +1571,7 @@ export function extractBOQ(
     const materialAmountInr = amountInr - labourAmountInr;
 
     boq.push({
-      itemNo: `BOQ-${String(idx++).padStart(2, '0')}`,
+      itemNo: q.id,
       section: meta.section,
       description: q.description,
       specification: `${meta.spec}${tierLabel}`,

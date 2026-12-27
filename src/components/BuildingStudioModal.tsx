@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Paintbrush, Home, Factory, Layers, Check, Building2, PenTool, LayoutGrid } from 'lucide-react';
+import { X, Paintbrush, Home, Factory, Layers, Check, Building2, PenTool, LayoutGrid, ImagePlus } from 'lucide-react';
 import {
   PAINT_SWATCHES,
   supportsPackageTiers,
@@ -24,17 +24,40 @@ import {
   syncIndustrialCampusBuildings,
 } from '../bim/industrialCampus';
 import {
+  ALL_BUILDING_PRESETS,
   BUILDING_MODEL_PRESETS,
+  ELEVATION_NEW_HOUSE_PRESETS,
+  REAL_NEW_HOUSE_PRESETS,
+  SHOWCASE_NEW_HOUSE_PRESETS,
+  SOUTH_INDIA_INNOVATION_PRESETS,
+  TRENDING_NEW_HOUSE_PRESETS,
   buildSpecFromPreset,
   type PresetCategory,
 } from '../bim/presets';
+import { ELEVATION_HOUSE_GALLERY } from '../bim/elevationHousesEngine';
+import {
+  CEILING_VERSION_STYLES,
+  ELEVATION_VERSION_STYLES,
+  PRESET_DESIGN_V2_MAP,
+  getCeilingStyleMeta,
+  getElevationStyleMeta,
+  resolveCeilingStyle,
+  resolveElevationStyle,
+  type CeilingVersionStyle,
+  type ElevationVersionStyle,
+} from '../bim/ceilingElevationEngine';
+import { getUnderStairMeta, SHOWCASE_UNDER_STAIR_MAP } from '../bim/showcaseHouseEngine';
+import { TRENDING_UNDER_STAIR_MAP } from '../bim/trendingHousesEngine';
+import { SOUTH_INDIA_UNDER_STAIR_MAP } from '../bim/southIndiaHousesEngine';
 import { feetToMeters, floorLabel, metersToFeet } from '../bim/units';
 import { CustomBuildingBuilder } from './CustomBuildingBuilder';
+import { ElevationToHousePanel } from './ElevationToHousePanel';
 import { FloorPlanSketcher } from './FloorPlanSketcher';
 import { NumericInput } from './NumericInput';
 
 export type StudioTab =
   | 'models'
+  | 'elevation_to_house'
   | 'custom_builder'
   | 'sketcher'
   | 'general'
@@ -200,7 +223,7 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
-            30 Models Gallery
+            {ALL_BUILDING_PRESETS.length} Models (v5)
           </button>
           <button
             type="button"
@@ -224,6 +247,19 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
           >
             <PenTool className="w-3.5 h-3.5" />
             Draw 2D Plan -&gt; 3D
+          </button>
+          <button
+            type="button"
+            data-testid="studio-tab-elevation-to-house"
+            onClick={() => setTab('elevation_to_house')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap ${
+              tab === 'elevation_to_house'
+                ? 'bg-sky-600 text-white'
+                : 'bg-sky-50 text-sky-800 border border-sky-200 hover:bg-sky-100'
+            }`}
+          >
+            <ImagePlus className="w-3.5 h-3.5" />
+            Elevation Image -&gt; 3D
           </button>
           <button
             type="button"
@@ -274,10 +310,10 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-bold text-slate-900">
-                    30 Distinct Architectural &amp; BIM Building Models
+                    {SOUTH_INDIA_INNOVATION_PRESETS.length} South India (v5) + {TRENDING_NEW_HOUSE_PRESETS.length} Trending (v4) + {SHOWCASE_NEW_HOUSE_PRESETS.length} Showcase (v3) + {REAL_NEW_HOUSE_PRESETS.length} Real (v2) + {BUILDING_MODEL_PRESETS.length} Base
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    Each model features unique footprint massing (L-shape, U-courtyard, stepped terrace, verandah wrap, cantilever, glass rotunda), roof geometry, room layouts &amp; material finishes.
+                    Every house includes a living showcase, under-stair fit-out, sit-out slab &amp; grill, roof &amp; toilet waterproofing, bedroom wardrobes, switchboards, photo frames, real floor/dado tiles, plus an attached rear external bathroom &amp; outdoor wash bay with full MEP.
                   </div>
                 </div>
               </div>
@@ -286,48 +322,155 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                 {(
                   [
                     'All',
+                    'South India Low-Cost (v5)',
+                    'Trending Houses (v4)',
+                    'Showcase Houses (v3)',
+                    'Real New Houses (v2)',
                     'Houses & Villas',
                     'Apartments',
                     'Hospitals & Clinics',
                     'Commercial & Hotels',
                     'Civic & Industrial',
                   ] as const
-                ).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setPresetCategory(cat)}
-                    className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
-                      presetCategory === cat
-                        ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
-                    }`}
-                  >
-                    {cat === 'All'
-                      ? `All (${BUILDING_MODEL_PRESETS.length})`
-                      : `${cat} (${BUILDING_MODEL_PRESETS.filter((p) => p.category === cat).length})`}
-                  </button>
-                ))}
+                ).map((cat) => {
+                  const isSouthIndiaCat = cat === 'South India Low-Cost (v5)';
+                  const isTrendingCat = cat === 'Trending Houses (v4)';
+                  const isShowcaseCat = cat === 'Showcase Houses (v3)';
+                  const isNewCat = cat === 'Real New Houses (v2)';
+                  const count =
+                    cat === 'All'
+                      ? ALL_BUILDING_PRESETS.length
+                      : ALL_BUILDING_PRESETS.filter((p) => p.category === cat).length;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      data-testid={
+                        isSouthIndiaCat
+                          ? 'filter-south-india-houses'
+                          : isTrendingCat
+                            ? 'filter-trending-houses'
+                            : isShowcaseCat
+                              ? 'filter-showcase-houses'
+                              : isNewCat
+                                ? 'filter-real-new-houses'
+                                : undefined
+                      }
+                      onClick={() => setPresetCategory(cat)}
+                      className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
+                        presetCategory === cat
+                          ? isSouthIndiaCat
+                            ? 'bg-teal-700 text-white border-teal-700'
+                            : isTrendingCat
+                              ? 'bg-rose-700 text-white border-rose-700'
+                              : isShowcaseCat
+                                ? 'bg-amber-700 text-white border-amber-700'
+                                : isNewCat
+                                  ? 'bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-slate-900 text-white border-slate-900'
+                          : isSouthIndiaCat
+                            ? 'bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100'
+                            : isTrendingCat
+                              ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+                              : isShowcaseCat
+                                ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                                : isNewCat
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
+                      }`}
+                    >
+                      {cat === 'All' ? `All (${count})` : `${cat} (${count})`}
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {BUILDING_MODEL_PRESETS.filter(
+                {ALL_BUILDING_PRESETS.filter(
                   (p) => presetCategory === 'All' || p.category === presetCategory
                 ).map((preset) => {
                   const active = spec.modelPresetId === preset.id;
+                  const isElevationModel = preset.category === 'Elevation Models';
+                  const elevationDef = ELEVATION_HOUSE_GALLERY.find((d) => d.id === preset.id);
+                  const isSouthIndiaV5 = preset.category === 'South India Low-Cost (v5)';
+                  const isTrendingV4 = preset.category === 'Trending Houses (v4)';
+                  const isShowcaseV3 = preset.category === 'Showcase Houses (v3)';
+                  const isNewReal = preset.category === 'Real New Houses (v2)';
+                  const pair = PRESET_DESIGN_V2_MAP[preset.id];
+                  const cStyle = preset.ceilingStyle ?? pair?.ceilingStyle ?? 'coffered_grid';
+                  const eStyle = preset.elevationStyle ?? pair?.elevationStyle ?? 'fluted_brise_soleil';
+                  const cMeta = getCeilingStyleMeta(cStyle);
+                  const eMeta = getElevationStyleMeta(eStyle);
+                  const stairId =
+                    preset.underStairIdea ??
+                    SOUTH_INDIA_UNDER_STAIR_MAP[preset.id] ??
+                    TRENDING_UNDER_STAIR_MAP[preset.id] ??
+                    SHOWCASE_UNDER_STAIR_MAP[preset.id];
+                  const stairMeta = stairId ? getUnderStairMeta(stairId) : null;
                   return (
                     <div
                       key={preset.id}
+                      data-testid={`preset-card-${preset.id}`}
                       className={`p-3 rounded-md border flex flex-col justify-between gap-2 transition-colors ${
                         active
                           ? 'border-blue-600 bg-blue-50/60'
-                          : 'border-slate-200 bg-white hover:border-slate-300'
+                          : isElevationModel
+                            ? 'border-indigo-400 bg-indigo-50/45 hover:border-indigo-600 shadow-sm'
+                            : isSouthIndiaV5
+                              ? 'border-teal-300 bg-teal-50/40 hover:border-teal-500'
+                              : isTrendingV4
+                                ? 'border-rose-300 bg-rose-50/35 hover:border-rose-500'
+                                : isShowcaseV3
+                                  ? 'border-amber-300 bg-amber-50/40 hover:border-amber-500'
+                                  : isNewReal
+                                    ? 'border-emerald-300 bg-emerald-50/35 hover:border-emerald-500'
+                                    : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                     >
-                      <div className="space-y-1">
+                      <div className="space-y-1.5">
+                        {elevationDef && (
+                          <div className="relative w-full h-32 rounded overflow-hidden bg-slate-900 border border-slate-700/60 mb-1.5 group">
+                            <img
+                              src={elevationDef.imageAssetPath}
+                              alt={elevationDef.name}
+                              className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+                            <span className="absolute bottom-1.5 left-2 px-1.5 py-0.5 rounded bg-violet-900/90 text-[9px] font-semibold text-violet-200 border border-violet-700/60">
+                              📸 User Elevation Photo
+                            </span>
+                            <span className="absolute top-1.5 right-2 px-1.5 py-0.5 rounded bg-amber-400 text-[9px] font-bold text-slate-950 shadow-sm">
+                              💡 Facade & Top Lit
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[10px] font-semibold uppercase tracking-wide text-blue-700">
-                            {preset.category}
+                          <span
+                            className={`text-[10px] font-semibold uppercase tracking-wide ${
+                              isElevationModel
+                                ? 'text-indigo-800'
+                                : isSouthIndiaV5
+                                  ? 'text-teal-800'
+                                  : isTrendingV4
+                                    ? 'text-rose-700'
+                                    : isShowcaseV3
+                                      ? 'text-amber-800'
+                                      : isNewReal
+                                        ? 'text-emerald-700'
+                                        : 'text-blue-700'
+                            }`}
+                          >
+                            {isElevationModel
+                              ? 'ELEVATION PHOTO · v6'
+                              : isSouthIndiaV5
+                                ? 'SOUTH INDIA · v5'
+                                : isTrendingV4
+                                  ? 'TRENDING · New v4'
+                                  : isShowcaseV3
+                                    ? 'NEW · Showcase v3'
+                                    : isNewReal
+                                      ? 'NEW · Real House v2'
+                                      : preset.category}
                           </span>
                           <div className="flex items-center gap-1">
                             {[
@@ -345,8 +488,26 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                         </div>
                         <div className="font-bold text-slate-900 text-xs">{preset.name}</div>
                         <div className="text-[11px] text-slate-600 leading-snug">{preset.tagline}</div>
-                        <div className="text-[10px] font-mono text-slate-500 pt-1">
-                          {preset.plotWidthFt}×{preset.plotLengthFt}ft · {preset.floorsCount}F · {preset.footprintStyle.replace('_', ' ')} · {preset.roofStyle}
+                        <div className="text-[10px] font-mono text-slate-500 pt-0.5">
+                          {preset.plotWidthFt}×{preset.plotLengthFt}ft · {preset.floorsCount}F · {preset.footprintStyle.replace('_', ' ')} · {preset.soilCondition ?? 'Standard Soil'}
+                        </div>
+                        <div className="flex flex-wrap gap-1 pt-0.5 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-800 font-medium">
+                            Ceiling: {cMeta.shortLabel}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-sky-800 font-medium">
+                            Elev: {eMeta.shortLabel}
+                          </span>
+                          {stairMeta && (
+                            <span className="px-1.5 py-0.5 rounded bg-violet-50 border border-violet-200 text-violet-800 font-medium">
+                              Stair: {stairMeta.shortLabel}
+                            </span>
+                          )}
+                          {isElevationModel && (
+                            <span className="px-1.5 py-0.5 rounded bg-yellow-100 border border-yellow-300 text-yellow-900 font-bold">
+                              Top & Exterior Lighting Included
+                            </span>
+                          )}
                         </div>
                       </div>
                       <button
@@ -359,7 +520,15 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                         className={`w-full py-1.5 px-2.5 rounded text-xs font-semibold transition-colors ${
                           active
                             ? 'bg-blue-600 text-white'
-                            : 'bg-slate-900 hover:bg-blue-600 text-white'
+                            : isElevationModel
+                              ? 'bg-indigo-700 hover:bg-indigo-800 text-white shadow-sm'
+                              : isSouthIndiaV5
+                                ? 'bg-teal-700 hover:bg-teal-800 text-white'
+                                : isShowcaseV3
+                                  ? 'bg-amber-700 hover:bg-amber-800 text-white'
+                                  : isNewReal
+                                    ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                                    : 'bg-slate-900 hover:bg-blue-600 text-white'
                         }`}
                       >
                         {active ? 'Active Model (Regenerate)' : 'Build This Model in 3D'}
@@ -369,6 +538,17 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                 })}
               </div>
             </div>
+          )}
+
+          {tab === 'elevation_to_house' && (
+            <ElevationToHousePanel
+              baseSpec={draft}
+              unitSystem={unitSystem}
+              onBuildHouse={(nextSpec, note) => {
+                onRegenerate(nextSpec, note);
+                onClose();
+              }}
+            />
           )}
 
           {tab === 'custom_builder' && (
@@ -560,6 +740,103 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                     <option value="Curved Modern">Curved Modern</option>
                     <option value="Orthogonal Box">Orthogonal Box</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-teal-50/50 border border-teal-200/80 rounded">
+                <div>
+                  <label htmlFor="st-foundation" className="block text-slate-800 font-semibold mb-1">
+                    Foundation System
+                  </label>
+                  <select
+                    id="st-foundation"
+                    value={draft.foundationType}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        foundationType: e.target.value as ProjectSpec['foundationType'],
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white text-slate-900"
+                  >
+                    <option value="Isolated Footing">Isolated Footing</option>
+                    <option value="Combined Footing">Combined Footing</option>
+                    <option value="Raft Foundation">Raft Foundation</option>
+                    <option value="Pile Foundation">Pile Foundation</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="st-soil-cond" className="block text-slate-800 font-semibold mb-1">
+                    Soil Condition &amp; Deep Bored Perimeter Piles
+                  </label>
+                  <select
+                    id="st-soil-cond"
+                    data-testid="studio-soil-condition"
+                    value={draft.soilCondition ?? 'Standard Soil'}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        soilCondition: e.target.value as 'Standard Soil' | 'Soft Soil',
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white text-slate-900"
+                  >
+                    <option value="Standard Soil">Standard Soil (Normal Strata)</option>
+                    <option value="Soft Soil">Soft Soil (Deep Bored Perimeter Piles &amp; Caps)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-amber-50/50 border border-amber-200/80 rounded">
+                <div>
+                  <label htmlFor="st-ceiling-v2" className="block text-slate-800 font-semibold mb-1">
+                    False Ceiling &amp; Ceiling (v2)
+                  </label>
+                  <select
+                    id="st-ceiling-v2"
+                    value={resolveCeilingStyle(draft)}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        ceilingStyle: e.target.value as CeilingVersionStyle,
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white text-slate-900"
+                  >
+                    {CEILING_VERSION_STYLES.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-slate-600 mt-1">
+                    {getCeilingStyleMeta(resolveCeilingStyle(draft)).description}
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="st-elev-v2" className="block text-slate-800 font-semibold mb-1">
+                    Architectural Elevation (v2)
+                  </label>
+                  <select
+                    id="st-elev-v2"
+                    value={resolveElevationStyle(draft)}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        elevationStyle: e.target.value as ElevationVersionStyle,
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 border border-slate-200 rounded bg-white text-slate-900"
+                  >
+                    {ELEVATION_VERSION_STYLES.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.label}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-slate-600 mt-1">
+                    {getElevationStyleMeta(resolveElevationStyle(draft)).description}
+                  </p>
                 </div>
               </div>
 

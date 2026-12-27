@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDefaultFloorConfigs, getDefaultProjectSpec, generateProjectFromSpec } from './generator';
 import { BUILDING_MODEL_PRESETS, buildSpecFromPreset } from './presets';
 import { extractBBS, extractBOQ, extractQuantities } from './quantities';
-import { extractConstructionPlan } from './constructionPlan';
+import { computeSandAndMaterialEstimate, extractConstructionPlan } from './constructionPlan';
 import { detectClashes } from './clashDetection';
 import { buildExcelWorkbook, buildPdfReportDoc, generateDxfString, generateIfcString } from './exporters';
 import { extractDetailedBreakdown, extractStructuralGrid } from './drawingAndTakeoff';
@@ -1972,11 +1972,124 @@ test('Industrial multi-building 4D simulation runs non-linear concurrent waves a
   assert.ok(crewInd.some((w) => w.id.startsWith('CMP-')), 'Industrial crew must deploy workers onto concurrent CMP-* campus footprints');
 });
 
+import {
+  buildHouseSpecFromElevationAnalysis,
+  normalizeElevationAnalysis,
+} from './elevationToHouse';
 
+test('EB Service Meter Board and Electric Water Motor are modeled clash-free in 3D, counted in Quantities, priced in BOQ 6. MEP Services, and synced with Stage 6', () => {
+  const presets = BUILDING_MODEL_PRESETS.slice(0, 8);
+  for (const preset of presets) {
+    const spec = buildSpecFromPreset(preset, createDefaultFloorConfigs);
+    const proj = generateProjectFromSpec(spec);
 
+    const ebMeters = proj.elements.filter((e) => e.category === 'eb_meter');
+    const motors = proj.elements.filter((e) => e.category === 'electric_motor');
+    assert.ok(ebMeters.length >= 1, `${preset.name} must generate >= 1 eb_meter element`);
+    assert.ok(motors.length >= 1, `${preset.name} must generate >= 1 electric_motor element`);
 
+    const clashes = detectClashes(proj.elements);
+    assert.equal(clashes.length, 0, `${preset.name} must have 0 structural/MEP clashes with EB meter & motor`);
 
+    const qty = extractQuantities(proj, 'metric');
+    const qEb = qty.find((q) => q.id === 'Q-EB-MTR');
+    const qMot = qty.find((q) => q.id === 'Q-MOT-PMP');
+    assert.ok(qEb && qEb.metricQty >= ebMeters.length, `${preset.name} missing Q-EB-MTR quantity`);
+    assert.ok(qMot && qMot.metricQty >= motors.length, `${preset.name} missing Q-MOT-PMP quantity`);
 
+    const boq = extractBOQ(proj, qty);
+    const boqEb = boq.find((b) => b.itemNo === 'Q-EB-MTR');
+    const boqMot = boq.find((b) => b.itemNo === 'Q-MOT-PMP');
+    assert.ok(boqEb && boqEb.section === '6. MEP Services' && boqEb.amountInr > 0, `${preset.name} missing priced EB meter BOQ row`);
+    assert.ok(boqMot && boqMot.section === '6. MEP Services' && boqMot.amountInr > 0, `${preset.name} missing priced electric motor BOQ row`);
 
+    const bbs = extractBBS(proj);
+    const plan = extractConstructionPlan(proj, qty, bbs, boq);
+    assert.equal(
+      plan.stages.reduce((s, st) => s + st.totalCostInr, 0),
+      plan.totalProjectCostInr,
+      `${preset.name} stage cost total must equal BOQ totalCostInr`
+    );
+  }
 
+  // Also verify customFloorPlans path (solveCustomBuildingProgram) includes EB meter & motor with 0 clashes
+  const baseSpec = getDefaultProjectSpec('Residential House');
+  const customProg = createCustomProgramPreset('house_corridors', baseSpec.plotWidthM, baseSpec.plotLengthM);
+  const customSpec = buildSpecFromCustomProgram(baseSpec, customProg);
+  const customProj = generateProjectFromSpec(customSpec);
+  assert.ok(customProj.elements.some((e) => e.category === 'eb_meter'), 'Custom floor plan must include EB Meter Board');
+  assert.ok(customProj.elements.some((e) => e.category === 'electric_motor'), 'Custom floor plan must include Electric Motor');
+  assert.equal(detectClashes(customProj.elements).length, 0, 'Custom floor plan with EB meter & motor must have 0 clashes');
+});
 
+test('separate walkthrough builders generate dedicated curated tours for rooms, plumbing, electrical, and mechanical', () => {
+  const proj = generateProjectFromSpec(getDefaultProjectSpec('Residential House'));
+
+  const roomsWps = buildRoomWaypoints(proj, 'rooms');
+  const plumbWps = buildRoomWaypoints(proj, 'plumbing');
+  const elecWps = buildRoomWaypoints(proj, 'electrical');
+  const mechWps = buildRoomWaypoints(proj, 'mechanical');
+
+  assert.ok(roomsWps.length >= 4, 'Rooms walkthrough should have >= 4 waypoints');
+  assert.ok(plumbWps.length >= 3, 'Plumbing walkthrough should have >= 3 waypoints');
+  assert.ok(elecWps.length >= 3, 'Electrical walkthrough should have >= 3 waypoints');
+  assert.ok(mechWps.length >= 3, 'Mechanical walkthrough should have >= 3 waypoints');
+
+  assert.ok(
+    plumbWps.some((w) => /plumbing|motor|pipe|pump|water|sump|tank|bath/i.test(w.label)),
+    'Plumbing walkthrough should target plumbing pipes, tanks, bath, or water motor'
+  );
+  assert.ok(
+    elecWps.some((w) => /eb|meter|distribution|conduit|switch|solar|electrical/i.test(w.label)),
+    'Electrical walkthrough should target EB meter, DB board, conduits, or solar'
+  );
+  assert.ok(
+    mechWps.some((w) => /hvac|ac|ventilation|exhaust|duct|stair|mechanical/i.test(w.label)),
+    'Mechanical walkthrough should target HVAC, exhaust, ducting, or circulation mechanics'
+  );
+
+  for (const wp of [...plumbWps, ...elecWps, ...mechWps]) {
+    assert.ok(Number.isFinite(wp.x) && Number.isFinite(wp.z), `Waypoint ${wp.label} must have finite coordinates`);
+  }
+});
+
+test('elevation-to-house normalizer and builder construct a complete clash-free 3D house with rooms, sand, EB meter, motor, and BOQ', () => {
+  const raw = normalizeElevationAnalysis({
+    architecturalTitle: 'Calicut Courtyard Elevation Home',
+    buildingType: 'Residential House',
+    floorsCount: 2,
+    estimatedPlotWidthFt: 34,
+    estimatedPlotLengthFt: 48,
+    bedrooms: 3,
+    bathrooms: 3,
+    roofStyle: 'Sloped Tile',
+    interiorTier: 'Premium',
+    exteriorTier: 'Premium',
+    exteriorPaintHex: '#f6efe4',
+    accentPaintHex: '#6b4226',
+    roofPaintHex: '#9c3d28',
+    summaryNotes: 'Sloped terracotta tile pitch with pillared verandah and balcony parapet.',
+    detectedFeatures: ['Clay Pitched Roof', 'Pillared Sit-out', 'Upper Balcony', 'External Utility'],
+  });
+
+  assert.equal(raw.floorsCount, 2);
+  assert.equal(raw.roofStyle, 'Sloped Tile');
+  assert.equal(raw.detectedFeatures.length, 4);
+
+  const spec = buildHouseSpecFromElevationAnalysis(raw);
+  const project = generateProjectFromSpec(spec);
+
+  assert.ok(project.elements.length > 100, 'Reconstructed elevation house should contain full structural, arch & MEP elements');
+  assert.ok(project.rooms.length >= 6, 'Reconstructed elevation house must include multi-floor 2D/3D room layout');
+  assert.ok(project.elements.some((e) => e.category === 'eb_meter'), 'Reconstructed house must include EB Service Meter Board');
+  assert.ok(project.elements.some((e) => e.category === 'electric_motor'), 'Reconstructed house must include Electric Water Motor');
+  assert.ok(project.elements.some((e) => e.category === 'roof'), 'Reconstructed house must include roof assembly');
+  assert.ok(project.elements.some((e) => e.category === 'ceiling_pop'), 'Reconstructed house must include false ceiling assembly');
+  assert.equal(detectClashes(project.elements).length, 0, 'Reconstructed elevation house must be 100% clash-free');
+
+  const qty = extractQuantities(project, 'metric');
+  const boq = extractBOQ(project, qty);
+  const sandRow = qty.find((q) => q.id === 'Q-SAND');
+  assert.ok(sandRow && sandRow.metricQty > 0, 'Reconstructed house must quantify river/M-sand tonnage');
+  assert.ok(boq.some((b) => b.itemNo === 'Q-EB-MTR') && boq.some((b) => b.itemNo === 'Q-MOT-PMP'));
+});

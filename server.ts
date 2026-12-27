@@ -5,6 +5,10 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { GoogleGenAI, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
+import {
+  ELEVATION_ANALYSIS_JSON_SCHEMA,
+  normalizeElevationAnalysis,
+} from './src/bim/elevationToHouse';
 
 dotenv.config();
 
@@ -199,6 +203,75 @@ Interpret the user instruction as a senior BIM architect and civil engineer.
       res.json({ proposal: parsed });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to reach Gemini API';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Elevation Image -> Complete 3D House Reconstruction via Gemini Interactions API
+  app.post('/api/ai/elevation-to-house', async (req, res) => {
+    const rawImage = String(req.body?.imageBase64 ?? '').trim();
+    const rawMime = String(req.body?.mimeType ?? 'image/jpeg').trim().toLowerCase();
+    const userNotes = String(req.body?.notes ?? '').trim();
+
+    if (!rawImage) {
+      res.status(400).json({ error: 'Please upload an elevation image first.' });
+      return;
+    }
+
+    const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp']);
+    const mimeType = rawMime === 'image/jpg' ? 'image/jpeg' : rawMime;
+    if (!allowedMimes.has(rawMime)) {
+      res.status(400).json({ error: 'Unsupported image format. Please upload PNG, JPEG, or WEBP.' });
+      return;
+    }
+
+    const cleanBase64 = rawImage.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+    if (!cleanBase64 || cleanBase64.length < 32) {
+      res.status(400).json({ error: 'Uploaded image data is empty or invalid.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured on the server. Add your key in Settings > Secrets to analyze elevation images.',
+      });
+      return;
+    }
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-4-hydrogen',
+        store: false,
+        system_instruction:
+          'You are BuildBIM AI, a Senior Residential Architect & BIM Structural Engineer. Carefully examine the uploaded building front/perspective elevation image and extract accurate structural, architectural, color hex palette, roof geometry, facade style, floor count, balcony, parking, ceiling, and plot parameters as strict JSON matching the provided schema.',
+        input: [
+          {
+            type: 'image',
+            mime_type: mimeType,
+            data: cleanBase64,
+          },
+          {
+            type: 'text',
+            text: `Analyze this uploaded building elevation image and output parameters to reconstruct it into a complete 3D BIM house model with 2D floor plans, structural columns/beams/slabs, false ceiling design, exterior paint palette, sit-out, rear external bathroom & utility bay, EB meter board, electric water motor, plumbing/electrical/HVAC, quantities, and BOQ.${
+              userNotes ? ` Client preferences/notes: ${userNotes}` : ''
+            }`,
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: ELEVATION_ANALYSIS_JSON_SCHEMA as unknown as Record<string, unknown>,
+        },
+      });
+
+      const rawText = (interaction.output_text ?? '{}').trim();
+      const parsed = JSON.parse(rawText);
+      const analysis = normalizeElevationAnalysis(parsed);
+      res.json({ analysis });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to analyze elevation image.';
       res.status(502).json({ error: message });
     }
   });

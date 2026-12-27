@@ -3,8 +3,13 @@ import type {
   BimProject,
 } from '../bim/types';
 import {
+  SLAB_CURING_END_FRAC,
+  SLAB_POURING_END_FRAC,
+  SLAB_SHUTTERING_END_FRAC,
   getActivePouringColumnElements,
   getActivePouringSlabElements,
+  getConcreteCuringVisualState,
+  getFormworkStrippingState,
   getSiteStations,
   type ShiftStatusInfo,
   type SimulatedWorker,
@@ -54,13 +59,47 @@ export interface CuringLayerHandle {
   group: THREE.Group;
   waterMeshes: THREE.Mesh[];
   waterMat: THREE.MeshStandardMaterial;
+  burlapMat: THREE.MeshStandardMaterial;
+  bundMat: THREE.MeshStandardMaterial;
+}
+
+export interface EdgeBoardHandle {
+  mesh: THREE.Mesh;
+  baseX: number;
+  baseY: number;
+  baseZ: number;
+  normalX: number;
+  normalZ: number;
+}
+
+export interface SlabFormworkHandle {
+  plyDeckGroup: THREE.Group;
+  plyBaseY: number;
+  plyMat: THREE.MeshStandardMaterial;
+  runnerMat: THREE.MeshStandardMaterial;
+  sideBoardMat: THREE.MeshStandardMaterial;
+  edgeBoards: EdgeBoardHandle[];
+}
+
+export interface SlabPropSystemHandle {
+  group: THREE.Group;
+  materials: THREE.MeshStandardMaterial[];
 }
 
 export interface ColumnFormworkHandle {
   rebarGroup: THREE.Group;
   columnBoxGroup: THREE.Group;
+  backPly: THREE.Mesh;
+  leftPly: THREE.Mesh;
+  rightPly: THREE.Mesh;
   frontDoorPanel: THREE.Mesh;
   frontDoorMat: THREE.MeshStandardMaterial;
+  plyPanelMat: THREE.MeshStandardMaterial;
+  yokesGroup: THREE.Group;
+  propsGroup: THREE.Group;
+  backBaseZ: number;
+  leftBaseX: number;
+  rightBaseX: number;
   frontDoorClosedZ: number;
   frontDoorOpenZ: number;
   wetConcreteMesh: THREE.Mesh;
@@ -68,6 +107,7 @@ export interface ColumnFormworkHandle {
   colHeight: number;
   curingWrapGroup: THREE.Group;
   curingMoistureMat: THREE.MeshStandardMaterial;
+  curingBurlapMat: THREE.MeshStandardMaterial;
 }
 
 export interface ColumnPourChuteHandle {
@@ -78,9 +118,14 @@ export interface ColumnPourChuteHandle {
 }
 
 export interface SiteAnimationHandles {
+  excavatorTurret?: THREE.Group;
   excavatorArm?: THREE.Group;
   excavatorDipper?: THREE.Group;
+  excavatorBucket?: THREE.Group;
   mixerDrum?: THREE.Group;
+  rollerDrum?: THREE.Group;
+  rollerGroup?: THREE.Group;
+  rollerBasePos?: [number, number, number];
   craneJib?: THREE.Group;
   craneTrolley?: THREE.Group;
   craneCable?: THREE.Mesh;
@@ -88,12 +133,21 @@ export interface SiteAnimationHandles {
   cranePourStream?: THREE.Mesh;
   truckGroup?: THREE.Group;
   truckBasePos?: [number, number, number];
+  truckWheels?: THREE.Group[];
+  truckTipBed?: THREE.Group;
+  beaconLights?: THREE.MeshStandardMaterial[];
   greenNetMeshes: THREE.Mesh[];
   pourLayers?: PourSlabLayerHandle[];
+  slabConcreteMat?: THREE.MeshStandardMaterial;
+  slabFormworks?: SlabFormworkHandle[];
+  slabPropSystem?: SlabPropSystemHandle;
+  slabRebarMeshes?: THREE.Object3D[];
+  slabPumpMeshes?: THREE.Object3D[];
   pourNozzles?: PourNozzleHandle[];
   vibrators?: VibratorHandle[];
   curingLayers?: CuringLayerHandle[];
   columnFormworks?: ColumnFormworkHandle[];
+  colConcreteMat?: THREE.MeshStandardMaterial;
   columnPourChute?: ColumnPourChuteHandle;
   rainLines?: THREE.LineSegments;
   rainMat?: THREE.LineBasicMaterial;
@@ -494,6 +548,9 @@ export function buildSlabShutteringAndPourSystem(
   handles.pourNozzles = handles.pourNozzles ?? [];
   handles.vibrators = handles.vibrators ?? [];
   handles.curingLayers = handles.curingLayers ?? [];
+  handles.slabFormworks = handles.slabFormworks ?? [];
+  handles.slabRebarMeshes = handles.slabRebarMeshes ?? [];
+  handles.slabPumpMeshes = handles.slabPumpMeshes ?? [];
 
   // Identify primary highest active pouring slab(s) vs lower reshoring slabs
   const maxSlabFloorRank = Math.max(
@@ -512,7 +569,7 @@ export function buildSlabShutteringAndPourSystem(
         )
       : activeSlabs;
 
-  // Shared materials & geometries
+  // Shared materials (transparent enabled cleanly only during stripping in animateConstructionProps)
   const propLowerMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.72 });
   const propInnerMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.35, metalness: 0.8 });
   const collarMat = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.4, metalness: 0.45 });
@@ -522,14 +579,16 @@ export function buildSlabShutteringAndPourSystem(
   const runnerMat = new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.75 });
   const rebarMat = new THREE.MeshStandardMaterial({ color: '#B91C1C', roughness: 0.45, metalness: 0.65 });
   const wetConcreteMat = new THREE.MeshStandardMaterial({
-    color: '#64748B',
-    roughness: 0.22,
-    metalness: 0.08,
+    color: '#3b4654',
+    roughness: 0.16,
+    metalness: 0.1,
   });
+  handles.slabConcreteMat = wetConcreteMat;
+
   const pourStreamMat = new THREE.MeshStandardMaterial({
-    color: '#94A3B8',
-    roughness: 0.2,
-    metalness: 0.05,
+    color: '#64748B',
+    roughness: 0.18,
+    metalness: 0.08,
     transparent: true,
     opacity: 0.92,
   });
@@ -563,8 +622,9 @@ export function buildSlabShutteringAndPourSystem(
     }
   }
 
-  // Render dense vertical MS Acro-Props via 4 single-draw-call InstancedMeshes
+  // Render dense vertical MS Acro-Props via 4 single-draw-call InstancedMeshes grouped for stripping drop animation
   if (propPoints.length > 0) {
+    const propGroup = new THREE.Group();
     const unitCyl = new THREE.CylinderGeometry(1, 1, 1, 6);
     const unitBox = new THREE.BoxGeometry(1, 1, 1);
 
@@ -603,10 +663,16 @@ export function buildSlabShutteringAndPourSystem(
     collarInst.instanceMatrix.needsUpdate = true;
     upperInst.instanceMatrix.needsUpdate = true;
     uHeadInst.instanceMatrix.needsUpdate = true;
-    grp.add(lowerInst, collarInst, upperInst, uHeadInst);
+    propGroup.add(lowerInst, collarInst, upperInst, uHeadInst);
+    grp.add(propGroup);
+
+    handles.slabPropSystem = {
+      group: propGroup,
+      materials: [propLowerMat, propInnerMat, collarMat, uHeadMat],
+    };
   }
 
-  // Primary active pouring slab(s): centering ply deck, H-beam runners, edge shuttering, Fe500 rebar mat, wet concrete pour & concrete pump hose
+  // Primary active pouring slab(s): centering ply deck, H-beam runners, edge shuttering, Fe500 rebar mat, wet->cured concrete & pump hose
   const stations = getSiteStations(project);
   const rebarBars: Array<{ pos: [number, number, number]; scale: [number, number, number] }> = [];
   const primarySlabs = activeSlabs.filter(
@@ -622,25 +688,26 @@ export function buildSlabShutteringAndPourSystem(
     const slabTopY = slabBottomY + slabT;
     const minX = sl.position[0] - slabW / 2;
 
-    // 1. Primary Timber/Aluminum Runner Beams under centering plywood
+    // 1. Centering Plywood Deck + Runner Beams inside a single lowering group for stripping sequence
+    const plyDeckGroup = new THREE.Group();
     const runnerCount = Math.max(3, Math.floor(slabD / 1.45) + 1);
     for (let r = 0; r < runnerCount; r++) {
       const rz = sl.position[2] - slabD / 2 + 0.35 + ((slabD - 0.7) * r) / Math.max(1, runnerCount - 1);
       const runner = new THREE.Mesh(new THREE.BoxGeometry(slabW + 0.18, 0.09, 0.09), runnerMat);
       runner.position.set(sl.position[0], slabBottomY - 0.085, rz);
-      grp.add(runner);
+      plyDeckGroup.add(runner);
     }
 
-    // 2. Phenolic Brown 18mm Centering Plywood Deck (just below slab soffit)
     const plyDeck = new THREE.Mesh(
       new THREE.BoxGeometry(slabW + 0.14, 0.04, slabD + 0.14),
       plyMat
     );
     plyDeck.position.set(sl.position[0], slabBottomY - 0.02, sl.position[2]);
     plyDeck.receiveShadow = !isSoftwareGl;
-    grp.add(plyDeck);
+    plyDeckGroup.add(plyDeck);
+    grp.add(plyDeckGroup);
 
-    // 3. Perimeter Vertical Slab Edge Shuttering Boards
+    // 2. Perimeter Vertical Slab Edge Shuttering Boards (tilt & pull outward during stripping)
     const edgeH = slabT + 0.12;
     const edgeY = slabBottomY + edgeH / 2 - 0.02;
     const fEdge = new THREE.Mesh(new THREE.BoxGeometry(slabW + 0.26, edgeH, 0.055), sideBoardMat);
@@ -653,7 +720,21 @@ export function buildSlabShutteringAndPourSystem(
     rEdge.position.x = sl.position[0] + slabW / 2 + 0.05;
     grp.add(fEdge, bEdge, lEdge, rEdge);
 
-    // 4. Fe500 TMT Rebar Grid Mat lying on centering plywood awaiting pour
+    handles.slabFormworks!.push({
+      plyDeckGroup,
+      plyBaseY: 0,
+      plyMat,
+      runnerMat,
+      sideBoardMat,
+      edgeBoards: [
+        { mesh: fEdge, baseX: fEdge.position.x, baseY: edgeY, baseZ: fEdge.position.z, normalX: 0, normalZ: 1 },
+        { mesh: bEdge, baseX: bEdge.position.x, baseY: edgeY, baseZ: bEdge.position.z, normalX: 0, normalZ: -1 },
+        { mesh: lEdge, baseX: lEdge.position.x, baseY: edgeY, baseZ: lEdge.position.z, normalX: -1, normalZ: 0 },
+        { mesh: rEdge, baseX: rEdge.position.x, baseY: edgeY, baseZ: rEdge.position.z, normalX: 1, normalZ: 0 },
+      ],
+    });
+
+    // 3. Fe500 TMT Rebar Grid Mat lying on centering plywood awaiting pour
     const stepX = Math.max(0.45, slabW / 18);
     const stepZ = Math.max(0.45, slabD / 18);
     for (let x = sl.position[0] - slabW / 2 + 0.22; x <= sl.position[0] + slabW / 2 - 0.2; x += stepX) {
@@ -669,7 +750,7 @@ export function buildSlabShutteringAndPourSystem(
       });
     }
 
-    // 5. Advancing Wet Concrete Pour Layer (driven along X by pourFrac in animateConstructionProps)
+    // 4. Advancing Wet->Cured Concrete Slab Layer (smooth hydration color + roughness transition)
     const pourMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1, slabT, Math.max(0.4, slabD - 0.04)),
       wetConcreteMat
@@ -677,6 +758,7 @@ export function buildSlabShutteringAndPourSystem(
     pourMesh.position.set(minX + slabW * 0.25, slabBottomY + slabT / 2 + 0.006, sl.position[2]);
     pourMesh.scale.set(slabW * 0.5, 1, 1);
     pourMesh.receiveShadow = !isSoftwareGl;
+    pourMesh.castShadow = !isSoftwareGl;
     grp.add(pourMesh);
     handles.pourLayers!.push({
       mesh: pourMesh,
@@ -684,13 +766,13 @@ export function buildSlabShutteringAndPourSystem(
       slabWidth: slabW,
     });
 
-    // 6. Concrete Boom/Line Pump Delivery Pipe + Drop Hose + Vertical Falling Concrete Stream on primary slab
+    // 5. Concrete Boom/Line Pump Delivery Pipe + Drop Hose + Vertical Falling Concrete Stream on primary slab
     if (sIdx === 0) {
+      const pumpGroup = new THREE.Group();
       const pipeOriginX = stations.mixerPad[0] - 0.9;
       const pipeOriginZ = stations.mixerPad[2] - 0.4;
       const riserTopY = slabTopY + 1.95;
 
-      // Vertical steel delivery pipe clamped beside building edge (clear of 1.42m outer scaffold)
       const riserX = sl.position[0] + slabW / 2 + 1.85;
       const riserZ = sl.position[2] + slabD * 0.22;
       const groundRun = Math.hypot(riserX - pipeOriginX, riserZ - pipeOriginZ);
@@ -701,16 +783,15 @@ export function buildSlabShutteringAndPourSystem(
       groundPipe.position.set((pipeOriginX + riserX) / 2, 0.14, (pipeOriginZ + riserZ) / 2);
       groundPipe.rotation.z = Math.PI / 2;
       groundPipe.rotation.y = -Math.atan2(riserZ - pipeOriginZ, riserX - pipeOriginX);
-      grp.add(groundPipe);
+      pumpGroup.add(groundPipe);
 
       const riserPipe = new THREE.Mesh(
         new THREE.CylinderGeometry(0.075, 0.075, riserTopY, 8),
         pipeMat
       );
       riserPipe.position.set(riserX, riserTopY / 2, riserZ);
-      grp.add(riserPipe);
+      pumpGroup.add(riserPipe);
 
-      // Horizontal elbow connecting riser at riserZ into overhead boom line at slab Z center
       const elbowLen = Math.max(0.4, Math.abs(riserZ - sl.position[2]));
       const elbowPipe = new THREE.Mesh(
         new THREE.CylinderGeometry(0.068, 0.068, elbowLen, 8),
@@ -718,9 +799,8 @@ export function buildSlabShutteringAndPourSystem(
       );
       elbowPipe.rotation.x = Math.PI / 2;
       elbowPipe.position.set(riserX, riserTopY, (riserZ + sl.position[2]) / 2);
-      grp.add(elbowPipe);
+      pumpGroup.add(elbowPipe);
 
-      // Overhead boom line stretching across slab span from riserX at riserTopY
       const boomLen = slabW + 2.05;
       const boomPipe = new THREE.Mesh(
         new THREE.CylinderGeometry(0.068, 0.068, boomLen, 8),
@@ -728,7 +808,10 @@ export function buildSlabShutteringAndPourSystem(
       );
       boomPipe.rotation.z = Math.PI / 2;
       boomPipe.position.set(riserX - boomLen / 2, riserTopY, sl.position[2]);
-      grp.add(boomPipe);
+      pumpGroup.add(boomPipe);
+
+      grp.add(pumpGroup);
+      handles.slabPumpMeshes!.push(pumpGroup);
 
       // Sliding Drop-Hose + Active Vertical Pouring Concrete Stream + Splash Puddle Ring
       const nozzleGroup = new THREE.Group();
@@ -786,24 +869,23 @@ export function buildSlabShutteringAndPourSystem(
       });
     }
 
-    // 7. Ponding Curing Mortar Check-Bunds + Glistening Cyan Curing Water + Damp Burlap Mats (active during Curing phase)
+    // 6. Ponding Curing Mortar Check-Bunds + Evaporating Water Ponds + Drying Burlap Mats
     const curingGroup = new THREE.Group();
-    const bundMat = new THREE.MeshStandardMaterial({ color: '#9CA3AF', roughness: 0.92 });
-    const burlapMat = new THREE.MeshStandardMaterial({ color: '#A16207', roughness: 0.94 });
+    const bundMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.55 });
+    const burlapMat = new THREE.MeshStandardMaterial({ color: '#5c3807', roughness: 0.9 });
     const waterMat = new THREE.MeshStandardMaterial({
       color: '#38BDF8',
-      roughness: 0.12,
-      metalness: 0.18,
+      roughness: 0.1,
+      metalness: 0.2,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.68,
     });
-    const pondTopY = slabTopY + 0.032;
-    const bundH = 0.095;
-    const bundW = 0.09;
+    const pondTopY = slabTopY + 0.028;
+    const bundH = 0.085;
+    const bundW = 0.08;
     const bayCols = Math.max(2, Math.min(4, Math.round(slabW / 3.2)));
     const bayRows = Math.max(2, Math.min(4, Math.round(slabD / 3.2)));
 
-    // Perimeter & internal grid cement-mortar ponding bunds
     for (let ix = 0; ix <= bayCols; ix++) {
       const bx = sl.position[0] - slabW / 2 + 0.14 + ((slabW - 0.28) * ix) / bayCols;
       const bLine = new THREE.Mesh(
@@ -822,21 +904,19 @@ export function buildSlabShutteringAndPourSystem(
       bLine.position.set(sl.position[0], slabTopY + bundH / 2, bz);
       curingGroup.add(bLine);
     }
-    // Wet hessian burlap curing strips along outer edge beams
     const burlapFront = new THREE.Mesh(
-      new THREE.BoxGeometry(Math.max(0.4, slabW - 0.35), 0.024, 0.32),
+      new THREE.BoxGeometry(Math.max(0.4, slabW - 0.35), 0.026, 0.38),
       burlapMat
     );
-    burlapFront.position.set(sl.position[0], slabTopY + 0.018, sl.position[2] + slabD / 2 - 0.22);
+    burlapFront.position.set(sl.position[0], slabTopY + 0.018, sl.position[2] + slabD / 2 - 0.24);
     const burlapRear = burlapFront.clone();
-    burlapRear.position.z = sl.position[2] - slabD / 2 + 0.22;
+    burlapRear.position.z = sl.position[2] - slabD / 2 + 0.24;
     curingGroup.add(burlapFront, burlapRear);
 
-    // Glistening water pond sheets inside every mortar check-bay
     const waterMeshes: THREE.Mesh[] = [];
-    const cellW = Math.max(0.3, (slabW - 0.28) / bayCols - 0.11);
-    const cellD = Math.max(0.3, (slabD - 0.28) / bayRows - 0.11);
-    const pondGeo = new THREE.BoxGeometry(cellW, 0.025, cellD);
+    const cellW = Math.max(0.3, (slabW - 0.28) / bayCols - 0.1);
+    const cellD = Math.max(0.3, (slabD - 0.28) / bayRows - 0.1);
+    const pondGeo = new THREE.BoxGeometry(cellW, 0.02, cellD);
     for (let ix = 0; ix < bayCols; ix++) {
       const cx =
         sl.position[0] - slabW / 2 + 0.14 + ((slabW - 0.28) * (ix + 0.5)) / bayCols;
@@ -855,6 +935,8 @@ export function buildSlabShutteringAndPourSystem(
       group: curingGroup,
       waterMeshes,
       waterMat,
+      burlapMat,
+      bundMat,
     });
   });
 
@@ -869,6 +951,7 @@ export function buildSlabShutteringAndPourSystem(
     });
     rebarInst.instanceMatrix.needsUpdate = true;
     grp.add(rebarInst);
+    handles.slabRebarMeshes!.push(rebarInst);
   }
 
   return grp;
@@ -896,10 +979,6 @@ export function buildColumnShutteringAndPourSystem(
     roughness: 0.42,
     metalness: 0.65,
   });
-  const plyMat = new THREE.MeshStandardMaterial({
-    color: '#7C3A16',
-    roughness: 0.8,
-  });
   const yokeMat = new THREE.MeshStandardMaterial({
     color: '#334155',
     roughness: 0.4,
@@ -916,22 +995,20 @@ export function buildColumnShutteringAndPourSystem(
     metalness: 0.72,
   });
   const wetConcreteMat = new THREE.MeshStandardMaterial({
-    color: '#64748B',
-    roughness: 0.2,
-    metalness: 0.08,
+    color: '#3b4654',
+    roughness: 0.16,
+    metalness: 0.1,
   });
-  const burlapMat = new THREE.MeshStandardMaterial({
-    color: '#A16207',
-    roughness: 0.94,
-  });
+  handles.colConcreteMat = wetConcreteMat;
+
   const hopperMat = new THREE.MeshStandardMaterial({
     color: '#F59E0B',
     roughness: 0.4,
     metalness: 0.45,
   });
   const streamMat = new THREE.MeshStandardMaterial({
-    color: '#94A3B8',
-    roughness: 0.22,
+    color: '#64748B',
+    roughness: 0.18,
     transparent: true,
     opacity: 0.92,
   });
@@ -954,7 +1031,7 @@ export function buildColumnShutteringAndPourSystem(
     colGroup.position.set(col.position[0], baseY, col.position[2]);
     colGroup.rotation.y = col.rotationY;
 
-    // 1. Fe500 Longitudinal Main TMT Bars (incl. 0.42m starter lap projecting above column top) + Lateral Stirrup Hoops
+    // 1. Fe500 Longitudinal Main TMT Bars + Lateral Stirrup Hoops
     const rebarGroup = new THREE.Group();
     const lapProj = 0.42;
     const barH = colH + lapProj;
@@ -1002,25 +1079,32 @@ export function buildColumnShutteringAndPourSystem(
     }
     colGroup.add(rebarGroup);
 
-    // 2. Column Shuttering Box (Back, Left, Right ply + Front Inspection/Clamp Panel + MS Clamp Yokes + Diagonal Plumb Props)
+    // 2. Column Shuttering Box (Back/Left/Right ply + Front door + separate Yokes & Props groups for realistic stripping)
     const columnBoxGroup = new THREE.Group();
     const plyT = 0.036;
     const boxW = colW + plyT * 2;
     const boxD = colD + plyT * 2;
 
-    const backPly = new THREE.Mesh(unitBox, plyMat);
+    const plyPanelMat = new THREE.MeshStandardMaterial({
+      color: '#7C3A16',
+      roughness: 0.8,
+    });
+    const backBaseZ = -colD / 2 - plyT / 2;
+    const backPly = new THREE.Mesh(unitBox, plyPanelMat);
     backPly.scale.set(boxW, colH, plyT);
-    backPly.position.set(0, colH / 2, -colD / 2 - plyT / 2);
+    backPly.position.set(0, colH / 2, backBaseZ);
     backPly.castShadow = !isSoftwareGl;
 
-    const leftPly = new THREE.Mesh(unitBox, plyMat);
+    const leftBaseX = -colW / 2 - plyT / 2;
+    const leftPly = new THREE.Mesh(unitBox, plyPanelMat);
     leftPly.scale.set(plyT, colH, colD);
-    leftPly.position.set(-colW / 2 - plyT / 2, colH / 2, 0);
+    leftPly.position.set(leftBaseX, colH / 2, 0);
     leftPly.castShadow = !isSoftwareGl;
 
-    const rightPly = new THREE.Mesh(unitBox, plyMat);
+    const rightBaseX = colW / 2 + plyT / 2;
+    const rightPly = new THREE.Mesh(unitBox, plyPanelMat);
     rightPly.scale.set(plyT, colH, colD);
-    rightPly.position.set(colW / 2 + plyT / 2, colH / 2, 0);
+    rightPly.position.set(rightBaseX, colH / 2, 0);
     rightPly.castShadow = !isSoftwareGl;
 
     const frontDoorMat = new THREE.MeshStandardMaterial({
@@ -1036,7 +1120,8 @@ export function buildColumnShutteringAndPourSystem(
     frontDoorPanel.position.set(0, colH / 2, frontDoorClosedZ);
     columnBoxGroup.add(backPly, leftPly, rightPly, frontDoorPanel);
 
-    // Horizontal Steel Clamp Yokes & Wing-Nut Tie Bolts around column box
+    // Clamp yokes group (drops down first when unclamped during stripping)
+    const yokesGroup = new THREE.Group();
     const yokeCount = Math.max(3, Math.min(6, Math.round(colH / 0.65)));
     for (let yk = 0; yk < yokeCount; yk++) {
       const yy = 0.25 + ((colH - 0.5) * yk) / Math.max(1, yokeCount - 1);
@@ -1051,17 +1136,18 @@ export function buildColumnShutteringAndPourSystem(
       const ykRight = ykLeft.clone();
       ykRight.position.x = boxW / 2 + 0.025;
 
-      // Yellow tie-rod wing nuts on left & right yoke corners
       for (const nx of [-boxW / 2 - 0.055, boxW / 2 + 0.055]) {
         const nut = new THREE.Mesh(unitBox, tieBoltMat);
         nut.scale.set(0.04, 0.075, 0.04);
         nut.position.set(nx, yy, boxD / 2 + 0.025);
-        columnBoxGroup.add(nut);
+        yokesGroup.add(nut);
       }
-      columnBoxGroup.add(ykBack, ykFront, ykLeft, ykRight);
+      yokesGroup.add(ykBack, ykFront, ykLeft, ykRight);
     }
+    columnBoxGroup.add(yokesGroup);
 
-    // Dual Diagonal Telescopic Plumb Push-Pull Props bracing column formwork
+    // Dual diagonal telescopic push-pull props group
+    const propsGroup = new THREE.Group();
     const propLen = Math.hypot(0.85, colH * 0.65);
     const propTilt = Math.atan2(0.85, colH * 0.65);
     const propL = new THREE.Mesh(unitCyl, propMat);
@@ -1072,33 +1158,42 @@ export function buildColumnShutteringAndPourSystem(
     propB.scale.set(0.036, propLen, 0.036);
     propB.position.set(0, colH * 0.34, -boxD / 2 - 0.42);
     propB.rotation.x = propTilt;
-    columnBoxGroup.add(propL, propB);
+    propsGroup.add(propL, propB);
+    columnBoxGroup.add(propsGroup);
 
     colGroup.add(columnBoxGroup);
 
-    // 3. Rising Wet Concrete Core inside column shuttering (active during Concrete Pouring)
+    // 3. Rising Wet -> Cured Concrete Column Core (remains visible through curing & stripping!)
     const wetConcreteMesh = new THREE.Mesh(unitBox, wetConcreteMat);
-    wetConcreteMesh.scale.set(Math.max(0.18, colW - 0.015), colH, Math.max(0.18, colD - 0.015));
+    wetConcreteMesh.scale.set(Math.max(0.18, colW - 0.008), colH, Math.max(0.18, colD - 0.008));
     wetConcreteMesh.position.set(0, colH / 2, 0);
+    wetConcreteMesh.castShadow = !isSoftwareGl;
+    wetConcreteMesh.receiveShadow = !isSoftwareGl;
     wetConcreteMesh.visible = false;
     colGroup.add(wetConcreteMesh);
 
-    // 4. Deshuttered Damp Hessian Gunny-Bag Curing Collars & Shimmering Moisture Rings (active during Curing)
+    // 4. Damp Hessian Gunny-Bag Curing Collars (leaves concrete bands exposed to show curing color progression!)
     const curingWrapGroup = new THREE.Group();
+    const curingBurlapMat = new THREE.MeshStandardMaterial({
+      color: '#5c3807',
+      roughness: 0.94,
+      transparent: true,
+      opacity: 1,
+    });
     const curingMoistureMat = new THREE.MeshStandardMaterial({
       color: '#38BDF8',
-      roughness: 0.14,
+      roughness: 0.12,
       metalness: 0.18,
       transparent: true,
-      opacity: 0.56,
+      opacity: 0.65,
     });
-    const wrapBandH = Math.max(0.42, colH * 0.36);
-    for (const wy of [colH * 0.28, colH * 0.72]) {
-      const gunny = new THREE.Mesh(unitBox, burlapMat);
-      gunny.scale.set(colW + 0.035, wrapBandH, colD + 0.035);
+    const wrapBandH = Math.max(0.32, colH * 0.24);
+    for (const wy of [colH * 0.3, colH * 0.68]) {
+      const gunny = new THREE.Mesh(unitBox, curingBurlapMat);
+      gunny.scale.set(colW + 0.032, wrapBandH, colD + 0.032);
       gunny.position.set(0, wy, 0);
       const wetRing = new THREE.Mesh(unitBox, curingMoistureMat);
-      wetRing.scale.set(colW + 0.048, wrapBandH * 0.45, colD + 0.048);
+      wetRing.scale.set(colW + 0.046, wrapBandH * 0.42, colD + 0.046);
       wetRing.position.set(0, wy, 0);
       curingWrapGroup.add(gunny, wetRing);
     }
@@ -1110,8 +1205,17 @@ export function buildColumnShutteringAndPourSystem(
     handles.columnFormworks!.push({
       rebarGroup,
       columnBoxGroup,
+      backPly,
+      leftPly,
+      rightPly,
       frontDoorPanel,
       frontDoorMat,
+      plyPanelMat,
+      yokesGroup,
+      propsGroup,
+      backBaseZ,
+      leftBaseX,
+      rightBaseX,
       frontDoorClosedZ,
       frontDoorOpenZ,
       wetConcreteMesh,
@@ -1119,6 +1223,7 @@ export function buildColumnShutteringAndPourSystem(
       colHeight: colH,
       curingWrapGroup,
       curingMoistureMat,
+      curingBurlapMat,
     });
   }
 
@@ -1385,124 +1490,442 @@ export function buildScaffoldingAndGreenNet(
   return grp;
 }
 
-function buildWheelMesh(radius: number, width: number): THREE.Group {
+let cachedMixerDrumTex: THREE.CanvasTexture | null = null;
+let cachedVehicleShadowTex: THREE.CanvasTexture | null = null;
+
+function createMixerDrumTexture(): THREE.CanvasTexture {
+  if (cachedMixerDrumTex) return cachedMixerDrumTex;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Diagonal blue & orange spiral transit-mixer stripes
+  for (let i = -2; i < 6; i++) {
+    const y0 = i * 64;
+    ctx.fillStyle = '#1d4ed8';
+    ctx.beginPath();
+    ctx.moveTo(0, y0);
+    ctx.lineTo(256, y0 + 128);
+    ctx.lineTo(256, y0 + 156);
+    ctx.lineTo(0, y0 + 28);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#ea580c';
+    ctx.beginPath();
+    ctx.moveTo(0, y0 + 32);
+    ctx.lineTo(256, y0 + 160);
+    ctx.lineTo(256, y0 + 172);
+    ctx.lineTo(0, y0 + 44);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  cachedMixerDrumTex = tex;
+  return tex;
+}
+
+function getVehicleContactShadowTex(): THREE.CanvasTexture {
+  if (cachedVehicleShadowTex) return cachedVehicleShadowTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(15, 23, 42, 0.48)');
+  grad.addColorStop(0.65, 'rgba(15, 23, 42, 0.22)');
+  grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  cachedVehicleShadowTex = tex;
+  return tex;
+}
+
+function buildContactShadow(width: number, length: number): THREE.Mesh {
+  const mat = new THREE.MeshBasicMaterial({
+    map: getVehicleContactShadowTex(),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.85,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, length), mat);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = 0.018;
+  return mesh;
+}
+
+function buildWheelMesh(radius: number, width: number, dual = false): THREE.Group {
   const wGrp = new THREE.Group();
-  const tire = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, width, 16),
-    new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.9 })
-  );
-  tire.rotation.z = Math.PI / 2;
-  const hub = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius * 0.52, radius * 0.52, width + 0.02, 12),
-    new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.35, metalness: 0.6 })
-  );
-  hub.rotation.z = Math.PI / 2;
-  wGrp.add(tire, hub);
+  const tireMat = new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.92, metalness: 0.05 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.3, metalness: 0.72 });
+  const hubMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.65 });
+
+  const offsets = dual ? [-width * 0.56, width * 0.56] : [0];
+  for (const ox of offsets) {
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 18), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.position.x = ox;
+    const sidewall = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.72, radius * 0.72, width + 0.018, 16),
+      hubMat
+    );
+    sidewall.rotation.z = Math.PI / 2;
+    sidewall.position.x = ox;
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, width + 0.028, 12),
+      rimMat
+    );
+    rim.rotation.z = Math.PI / 2;
+    rim.position.x = ox;
+    const axleCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.16, radius * 0.16, width + 0.048, 8),
+      hubMat
+    );
+    axleCap.rotation.z = Math.PI / 2;
+    axleCap.position.x = ox;
+    // Lug nuts ring to make rolling rotation visible
+    const lugMarker = new THREE.Mesh(new THREE.BoxGeometry(width + 0.05, radius * 0.14, radius * 0.14), hubMat);
+    lugMarker.position.set(ox, radius * 0.28, 0);
+    wGrp.add(tire, sidewall, rim, axleCap, lugMarker);
+  }
   return wGrp;
+}
+
+function buildSafetyBeacon(handles: SiteAnimationHandles): THREE.Group {
+  const grp = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.13, 0.08, 10),
+    new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.5, metalness: 0.6 })
+  );
+  const beaconMat = new THREE.MeshStandardMaterial({
+    color: '#F59E0B',
+    emissive: new THREE.Color('#F59E0B'),
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  });
+  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 0.16, 10), beaconMat);
+  dome.position.y = 0.11;
+  grp.add(base, dome);
+  handles.beaconLights = handles.beaconLights ?? [];
+  handles.beaconLights.push(beaconMat);
+  return grp;
+}
+
+function buildHeadlightsAndTail(g: THREE.Group, halfW: number, frontZ: number, rearZ: number, y: number) {
+  const headMat = new THREE.MeshStandardMaterial({
+    color: '#FEF3C7',
+    emissive: new THREE.Color('#FDE68A'),
+    emissiveIntensity: 0.65,
+    roughness: 0.15,
+  });
+  const tailMat = new THREE.MeshStandardMaterial({
+    color: '#DC2626',
+    emissive: new THREE.Color('#EF4444'),
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+  });
+  for (const sx of [-halfW + 0.22, halfW - 0.22]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.06), headMat);
+    hl.position.set(sx, y, frontZ);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.06), tailMat);
+    tl.position.set(sx, y - 0.04, rearZ);
+    g.add(hl, tl);
+  }
 }
 
 export function buildExcavatorRig(isSoftwareGl: boolean, handles: SiteAnimationHandles): THREE.Group {
   const g = new THREE.Group();
-  const yellowMat = new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.38, metalness: 0.25 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.65, metalness: 0.45 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#38BDF8', roughness: 0.12, metalness: 0.3 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.34, metalness: 0.28 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.62, metalness: 0.48 });
+  const trackMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.92, metalness: 0.15 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.14, metalness: 0.92 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#0F172A',
+    roughness: 0.08,
+    metalness: 0.12,
+    transmission: 0.35,
+    transparent: true,
+    opacity: 0.78,
+  });
+  const hazardMat = new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.45 });
 
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.58, 3.0), darkMat);
-  chassis.position.y = 0.65;
-  chassis.castShadow = !isSoftwareGl;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.85, 2.35), yellowMat);
-  body.position.set(0, 1.32, -0.2);
-  body.castShadow = !isSoftwareGl;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.05, 1.25), glassMat);
-  cab.position.set(0, 2.15, -0.1);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.1, 1.32), yellowMat);
-  roof.position.set(0, 2.7, -0.1);
-  g.add(chassis, body, cab, roof);
+  g.add(buildContactShadow(3.1, 4.4));
 
-  for (const [wx, wz, r] of [
-    [-0.92, 1.05, 0.45],
-    [0.92, 1.05, 0.45],
-    [-0.92, -1.05, 0.56],
-    [0.92, -1.05, 0.56],
-  ]) {
-    const wh = buildWheelMesh(r, 0.32);
-    wh.position.set(wx, r, wz);
-    g.add(wh);
+  // Heavy tracked steel undercarriage with drive sprockets & idlers
+  const underFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.32, 2.35), darkMat);
+  underFrame.position.y = 0.44;
+  underFrame.castShadow = !isSoftwareGl;
+  g.add(underFrame);
+
+  for (const tx of [-0.96, 0.96]) {
+    const track = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 3.15), trackMat);
+    track.position.set(tx, 0.28, 0);
+    track.castShadow = !isSoftwareGl;
+    g.add(track);
+    for (const tz of [-1.42, 1.42]) {
+      const sprocket = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.48, 12), darkMat);
+      sprocket.rotation.z = Math.PI / 2;
+      sprocket.position.set(tx, 0.28, tz);
+      g.add(sprocket);
+    }
   }
+  // Front dozer/stabilizer blade
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.34, 0.22), yellowMat);
+  blade.position.set(0, 0.24, 1.72);
+  g.add(blade);
 
-  // Articulated Front Loader/Backhoe Boom + Dipper + Bucket
+  // Rotating upper turret house + engine bay + counterweight + exhaust + glass cab
+  const turret = new THREE.Group();
+  turret.position.y = 0.62;
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.76, 0.18, 16), darkMat);
+  ring.position.y = 0.08;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.72, 2.45), yellowMat);
+  deck.position.set(0, 0.52, -0.22);
+  deck.castShadow = !isSoftwareGl;
+  const counterweight = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.66, 0.62), darkMat);
+  counterweight.position.set(0, 0.48, -1.52);
+  const cStripe = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.12, 0.64), hazardMat);
+  cStripe.position.set(0, 0.34, -1.52);
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.72, 8), darkMat);
+  exhaust.position.set(-0.56, 1.18, -0.95);
+
+  // Sculpted glass operator cab with roof & interior seat
+  const cabBase = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.24, 1.25), darkMat);
+  cabBase.position.set(0.45, 0.96, 0.32);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.52, 0.36), darkMat);
+  seat.position.set(0.45, 1.22, 0.22);
+  const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.98, 1.2), glassMat);
+  cabGlass.position.set(0.45, 1.48, 0.32);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.1, 1.32), yellowMat);
+  roof.position.set(0.45, 2.02, 0.32);
+  // Window mullions
+  for (const px of [0.04, 0.86]) {
+    for (const pz of [-0.26, 0.9]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.02, 0.06), darkMat);
+      pillar.position.set(px, 1.48, pz);
+      turret.add(pillar);
+    }
+  }
+  const beacon = buildSafetyBeacon(handles);
+  beacon.position.set(0.45, 2.08, 0.1);
+  turret.add(ring, deck, counterweight, cStripe, exhaust, cabBase, seat, cabGlass, roof, beacon);
+
+  // Articulated Boom + Twin Chrome Hydraulic Pistons + Dipper + Toothed Steel Bucket
   const boomPivot = new THREE.Group();
-  boomPivot.position.set(0, 1.28, 1.15);
-  const boom = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 1.9), yellowMat);
-  boom.position.set(0, 0.45, 0.75);
-  boom.rotation.x = -0.45;
+  boomPivot.position.set(-0.18, 0.62, 0.92);
+  const boom = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 2.35), yellowMat);
+  boom.position.set(0, 0.68, 0.88);
+  boom.rotation.x = -0.58;
+  boom.castShadow = !isSoftwareGl;
+  // Twin hydraulic cylinders lifting boom
+  for (const hx of [-0.22, 0.22]) {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.95, 8), darkMat);
+    barrel.position.set(hx, 0.22, 0.45);
+    barrel.rotation.x = -0.82;
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.85, 8), chromeMat);
+    rod.position.set(hx, 0.56, 0.82);
+    rod.rotation.x = -0.82;
+    boomPivot.add(barrel, rod);
+  }
   boomPivot.add(boom);
 
   const dipperPivot = new THREE.Group();
-  dipperPivot.position.set(0, 0.92, 1.55);
-  const dipper = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.45, 0.22), darkMat);
-  dipper.position.set(0, -0.65, 0.25);
-  const bucket = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.52, 0.65), darkMat);
-  bucket.position.set(0, -1.35, 0.45);
-  dipperPivot.add(dipper, bucket);
-  boomPivot.add(dipperPivot);
+  dipperPivot.position.set(0, 1.32, 1.85);
+  const dipper = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.85, 0.24), yellowMat);
+  dipper.position.set(0, -0.78, 0.28);
+  dipper.castShadow = !isSoftwareGl;
+  const stickBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.9, 8), darkMat);
+  stickBarrel.position.set(0, 0.18, -0.22);
+  stickBarrel.rotation.x = 0.72;
+  const stickRod = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.75, 8), chromeMat);
+  stickRod.position.set(0, -0.25, 0.15);
+  stickRod.rotation.x = 0.72;
 
-  g.add(boomPivot);
+  const bucketPivot = new THREE.Group();
+  bucketPivot.position.set(0, -1.62, 0.36);
+  const bucketShell = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.56, 0.72), darkMat);
+  bucketShell.position.set(0, -0.14, 0.26);
+  bucketPivot.add(bucketShell);
+  for (let t = -2; t <= 2; t++) {
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 0.24), chromeMat);
+    tooth.position.set(t * 0.19, -0.34, 0.68);
+    bucketPivot.add(tooth);
+  }
+  dipperPivot.add(dipper, stickBarrel, stickRod, bucketPivot);
+  boomPivot.add(dipperPivot);
+  turret.add(boomPivot);
+  g.add(turret);
+
+  handles.excavatorTurret = turret;
   handles.excavatorArm = boomPivot;
   handles.excavatorDipper = dipperPivot;
+  handles.excavatorBucket = bucketPivot;
+  return g;
+}
+
+export function buildRoadRollerRig(isSoftwareGl: boolean, handles: SiteAnimationHandles): THREE.Group {
+  const g = new THREE.Group();
+  const yellowMat = new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.36, metalness: 0.28 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.58, metalness: 0.52 });
+  const drumMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.32, metalness: 0.85 });
+
+  g.add(buildContactShadow(2.7, 4.6));
+
+  // Heavy front steel vibratory compactor drum + side scraper yoke
+  const drumSpin = new THREE.Group();
+  drumSpin.position.set(0, 0.64, 1.38);
+  const drumCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 1.98, 22), drumMat);
+  drumCyl.rotation.z = Math.PI / 2;
+  drumCyl.castShadow = !isSoftwareGl;
+  const band = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 1.3), yellowMat);
+  drumSpin.add(drumCyl, band);
+  g.add(drumSpin);
+
+  const yokeL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 1.45), yellowMat);
+  yokeL.position.set(-1.08, 0.66, 0.92);
+  const yokeR = yokeL.clone();
+  yokeR.position.x = 1.08;
+  const frontBar = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.26, 0.2), darkMat);
+  frontBar.position.set(0, 0.72, 2.08);
+  g.add(yokeL, yokeR, frontBar);
+
+  // Rear engine chassis + sloped hood + exhaust + ROPS canopy
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.45, 2.35), darkMat);
+  chassis.position.set(0, 0.78, -0.78);
+  chassis.castShadow = !isSoftwareGl;
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.85, 1.85), yellowMat);
+  hood.position.set(0, 1.32, -1.05);
+  hood.castShadow = !isSoftwareGl;
+  const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.12, 0.95), darkMat);
+  cabFloor.position.set(0, 1.08, 0.15);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.48, 0.42), darkMat);
+  seat.position.set(0, 1.38, 0.1);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 1.25), darkMat);
+  roof.position.set(0, 2.36, 0.05);
+  for (const px of [-0.68, 0.68]) {
+    for (const pz of [-0.45, 0.55]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.25, 0.07), darkMat);
+      post.position.set(px, 1.72, pz);
+      g.add(post);
+    }
+  }
+  const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.62, 8), darkMat);
+  exhaust.position.set(0.55, 1.98, -1.32);
+  const beacon = buildSafetyBeacon(handles);
+  beacon.position.set(0, 2.42, 0.05);
+  buildHeadlightsAndTail(g, 0.82, 2.18, -1.98, 1.22);
+  g.add(chassis, hood, cabFloor, seat, roof, exhaust, beacon);
+
+  // Heavy treaded rear drive tires
+  for (const wx of [-0.92, 0.92]) {
+    const wh = buildWheelMesh(0.58, 0.42);
+    wh.position.set(wx, 0.58, -1.15);
+    g.add(wh);
+  }
+
+  handles.rollerDrum = drumSpin;
+  handles.rollerGroup = g;
   return g;
 }
 
 export function buildConcreteMixerRig(isSoftwareGl: boolean, handles: SiteAnimationHandles): THREE.Group {
   const g = new THREE.Group();
-  const cabMat = new THREE.MeshStandardMaterial({ color: '#EA580C', roughness: 0.35, metalness: 0.3 });
-  const drumMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.4, metalness: 0.25 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.4 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.7 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#38BDF8', roughness: 0.15 });
+  const cabMat = new THREE.MeshStandardMaterial({ color: '#EA580C', roughness: 0.32, metalness: 0.3 });
+  const drumMat = new THREE.MeshStandardMaterial({
+    map: createMixerDrumTexture(),
+    roughness: 0.34,
+    metalness: 0.22,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.68, metalness: 0.42 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.42, metalness: 0.72 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#0F172A',
+    roughness: 0.08,
+    metalness: 0.14,
+    transparent: true,
+    opacity: 0.82,
+  });
 
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.36, 6.2), darkMat);
-  frame.position.y = 0.68;
+  g.add(buildContactShadow(3.0, 7.6));
+
+  // Heavy C-channel chassis frame, front bumper, fuel tank, rear mudguards
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.38, 6.8), darkMat);
+  frame.position.set(0, 0.68, -0.1);
   frame.castShadow = !isSoftwareGl;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.72, 1.65), cabMat);
-  cab.position.set(0, 1.68, 2.1);
-  cab.castShadow = !isSoftwareGl;
-  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.75, 0.12), glassMat);
-  windshield.position.set(0, 1.95, 2.91);
-  g.add(frame, cab, windshield);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.36, 0.32), steelMat);
+  bumper.position.set(0, 0.64, 3.28);
+  const fuelTank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 1.15), steelMat);
+  fuelTank.position.set(-1.12, 0.62, 0.45);
+  const waterTank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.9, 12), cabMat);
+  waterTank.rotation.z = Math.PI / 2;
+  waterTank.position.set(0, 2.38, 1.1);
 
-  for (const wz of [2.1, -0.95, -2.15]) {
-    for (const wx of [-1.05, 1.05]) {
-      const wh = buildWheelMesh(0.48, 0.32);
-      wh.position.set(wx, 0.48, wz);
+  // Sculpted cab-over truck cabin + windshield + side windows + grille + mirrors
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.12, 1.82, 1.72), cabMat);
+  cab.position.set(0, 1.72, 2.32);
+  cab.castShadow = !isSoftwareGl;
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.52, 0.08), darkMat);
+  grille.position.set(0, 1.18, 3.19);
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.72, 0.08), glassMat);
+  windshield.position.set(0, 2.02, 3.18);
+  const sideWinL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.68, 1.05), glassMat);
+  sideWinL.position.set(-1.05, 2.02, 2.48);
+  const sideWinR = sideWinL.clone();
+  sideWinR.position.x = 1.05;
+  for (const mx of [-1.22, 1.22]) {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.16), darkMat);
+    mirror.position.set(mx, 2.02, 2.86);
+    g.add(mirror);
+  }
+  const beacon = buildSafetyBeacon(handles);
+  beacon.position.set(0, 2.66, 2.45);
+  buildHeadlightsAndTail(g, 1.02, 3.22, -3.48, 0.98);
+  g.add(frame, bumper, fuelTank, waterTank, cab, grille, windshield, sideWinL, sideWinR, beacon);
+
+  // Steerable front axle + dual tandem rear bogie axles
+  for (const [wz, isDual] of [[2.32, false], [-1.05, true], [-2.28, true]] as Array<[number, boolean]>) {
+    for (const wx of [-1.04, 1.04]) {
+      const wh = buildWheelMesh(0.49, 0.28, isDual);
+      wh.position.set(wx, 0.49, wz);
       g.add(wh);
     }
   }
 
-  // Tilted Rotating Spiral RMC Mixing Drum
+  // Tilted Rotating Spiral RMC Mixing Drum + A-frame support rollers + Rear Hopper & Chute
   const drumWrapper = new THREE.Group();
-  drumWrapper.position.set(0, 1.88, -0.75);
-  drumWrapper.rotation.x = 0.24;
+  drumWrapper.position.set(0, 1.98, -0.82);
+  drumWrapper.rotation.x = 0.23;
 
   const drumSpinGroup = new THREE.Group();
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.72, 3.1, 16), drumMat);
+  const frontCone = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 0.56, 1.15, 20), drumMat);
+  frontCone.rotation.x = Math.PI / 2;
+  frontCone.position.z = 1.38;
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 0.98, 1.95, 20), drumMat);
   barrel.rotation.x = Math.PI / 2;
-  const stripeRing1 = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.36, 16), stripeMat);
-  stripeRing1.rotation.x = Math.PI / 2;
-  stripeRing1.position.z = 0.35;
-  const stripeRing2 = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.36, 16), stripeMat);
-  stripeRing2.rotation.x = Math.PI / 2;
-  stripeRing2.position.z = -0.55;
-  // Asymmetric fin to make rotation visually unmistakable
-  const spiralFin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.02, 2.4), cabMat);
-  drumSpinGroup.add(barrel, stripeRing1, stripeRing2, spiralFin);
+  barrel.castShadow = !isSoftwareGl;
+  const rearCone = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 1.02, 1.15, 20), drumMat);
+  rearCone.rotation.x = Math.PI / 2;
+  rearCone.position.z = -1.38;
+  drumSpinGroup.add(frontCone, barrel, rearCone);
   drumWrapper.add(drumSpinGroup);
   g.add(drumWrapper);
 
-  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 1.35), darkMat);
-  chute.position.set(0, 1.35, -3.15);
-  chute.rotation.x = -0.42;
-  g.add(chute);
+  // Rear charging hopper, A-frame cradle, and discharge chute
+  const rearFrame = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.15, 0.22), darkMat);
+  rearFrame.position.set(0, 1.35, -2.92);
+  const hopper = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.22, 0.65, 10), cabMat);
+  hopper.position.set(0, 2.75, -2.85);
+  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.16, 1.55), steelMat);
+  chute.position.set(0, 1.48, -3.52);
+  chute.rotation.x = -0.38;
+  g.add(rearFrame, hopper, chute);
 
   handles.mixerDrum = drumSpinGroup;
   return g;
@@ -1514,48 +1937,111 @@ export function buildTowerCraneRig(
   handles: SiteAnimationHandles
 ): THREE.Group {
   const g = new THREE.Group();
-  const yellowMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.42, metalness: 0.35 });
-  const steelMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5, metalness: 0.65 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.38, metalness: 0.38 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.48, metalness: 0.68 });
   const padMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.85 });
+  const cabGlassMat = new THREE.MeshStandardMaterial({ color: '#0EA5E9', roughness: 0.12, metalness: 0.35 });
 
-  const h = Math.max(9.5, mastHeightM + 4.2);
-  const footing = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.4, 2.4), padMat);
-  footing.position.y = 0.2;
-  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.88, h, 0.88), yellowMat);
-  mast.position.y = h / 2 + 0.4;
-  mast.castShadow = !isSoftwareGl;
-  g.add(footing, mast);
+  const h = Math.max(10.5, mastHeightM + 4.8);
+  const footing = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.48, 2.8), padMat);
+  footing.position.y = 0.24;
+  footing.receiveShadow = !isSoftwareGl;
+  g.add(footing);
 
-  // Rotating Jib + Counter-jib + Trolley + Hanging Bucket
+  // Authentic cross-braced steel lattice mast (4 corner chords + horizontal rings + X-bracing)
+  const mw = 0.46;
+  const chordGeo = new THREE.BoxGeometry(0.11, h, 0.11);
+  for (const [cx, cz] of [[-mw, -mw], [mw, -mw], [-mw, mw], [mw, mw]]) {
+    const chord = new THREE.Mesh(chordGeo, yellowMat);
+    chord.position.set(cx, h / 2 + 0.48, cz);
+    chord.castShadow = !isSoftwareGl;
+    g.add(chord);
+  }
+  const bays = Math.max(5, Math.floor(h / 1.8));
+  const bayH = h / bays;
+  const horizGeo = new THREE.BoxGeometry(mw * 2, 0.06, 0.06);
+  const diagLen = Math.hypot(mw * 2, bayH);
+  const diagAng = Math.atan2(bayH, mw * 2);
+  const diagGeo = new THREE.BoxGeometry(diagLen, 0.045, 0.045);
+  for (let b = 0; b <= bays; b++) {
+    const ry = 0.48 + b * bayH;
+    for (const side of [0, 1, 2, 3]) {
+      const hBar = new THREE.Mesh(horizGeo, yellowMat);
+      hBar.position.set(
+        side === 2 ? -mw : side === 3 ? mw : 0,
+        ry,
+        side === 0 ? mw : side === 1 ? -mw : 0
+      );
+      if (side >= 2) hBar.rotation.y = Math.PI / 2;
+      g.add(hBar);
+      if (b < bays) {
+        const dBar = new THREE.Mesh(diagGeo, yellowMat);
+        dBar.position.set(
+          side === 2 ? -mw : side === 3 ? mw : 0,
+          ry + bayH / 2,
+          side === 0 ? mw : side === 1 ? -mw : 0
+        );
+        if (side >= 2) {
+          dBar.rotation.y = Math.PI / 2;
+          dBar.rotation.z = b % 2 === 0 ? diagAng : -diagAng;
+        } else {
+          dBar.rotation.z = b % 2 === 0 ? diagAng : -diagAng;
+        }
+        g.add(dBar);
+      }
+    }
+  }
+
+  // Rotating Jib Truss + Counter-jib Ballast + Operator Cabin + Apex Tie-Rods + Trolley + Bucket
   const jibGroup = new THREE.Group();
-  jibGroup.position.set(0, h + 0.4, 0);
+  jibGroup.position.set(0, h + 0.56, 0);
 
-  const jibBeam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.62, 13.0), yellowMat);
-  jibBeam.position.z = 3.5;
-  const apex = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.4, 4), yellowMat);
-  apex.position.y = 1.4;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 1.15), steelMat);
-  cab.position.set(0.75, -0.3, 0.5);
-  const counterweight = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.4), padMat);
-  counterweight.position.set(0, -0.1, -2.4);
-  jibGroup.add(jibBeam, apex, cab, counterweight);
+  const jibBeam = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 14.5), yellowMat);
+  jibBeam.position.z = 3.85;
+  jibBeam.castShadow = !isSoftwareGl;
+  const apex = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.8, 4), yellowMat);
+  apex.position.y = 1.65;
+  const stayMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.4, metalness: 0.8 });
+  const foreStay = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 9.2, 6), stayMat);
+  foreStay.position.set(0, 1.55, 4.4);
+  foreStay.rotation.x = Math.PI / 2 - 0.28;
+  const backStay = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 4.4, 6), stayMat);
+  backStay.position.set(0, 1.65, -1.75);
+  backStay.rotation.x = -(Math.PI / 2 - 0.62);
+
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.38, 1.28), yellowMat);
+  cab.position.set(0.86, -0.32, 0.55);
+  const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.82, 0.85), cabGlassMat);
+  cabGlass.position.set(0.86, -0.22, 0.78);
+
+  // Stacked concrete counterweight ballast blocks
+  for (let bi = 0; bi < 3; bi++) {
+    const blk = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.96, 0.48), padMat);
+    blk.position.set(0, 0.02, -2.1 - bi * 0.56);
+    jibGroup.add(blk);
+  }
+  const beacon = buildSafetyBeacon(handles);
+  beacon.position.set(0, 3.05, 0);
+  jibGroup.add(jibBeam, apex, foreStay, backStay, cab, cabGlass, beacon);
 
   const trolley = new THREE.Group();
-  trolley.position.set(0, -0.36, 5.5);
-  const trolleyBox = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.28, 0.65), steelMat);
-  const cableLen = Math.max(2.6, h * 0.45);
-  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, cableLen, 6), steelMat);
+  trolley.position.set(0, -0.36, 5.8);
+  const trolleyBox = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.3, 0.72), steelMat);
+  const cableLen = Math.max(2.6, h * 0.44);
+  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, cableLen, 6), steelMat);
   cable.position.y = -cableLen / 2;
 
   const hookLoad = new THREE.Group();
   hookLoad.position.y = -cableLen;
-  const kibble = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.34, 0.85, 10), yellowMat);
+  const kibble = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.32, 0.92, 12), yellowMat);
+  const kibbleRim = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.1, 12), steelMat);
+  kibbleRim.position.y = 0.45;
   const kibbleStream = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.055, 0.095, 1.35, 8),
-    new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.25, transparent: true, opacity: 0.88 })
+    new THREE.CylinderGeometry(0.055, 0.1, 1.4, 8),
+    new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.2, transparent: true, opacity: 0.9 })
   );
-  kibbleStream.position.y = -1.08;
-  hookLoad.add(kibble, kibbleStream);
+  kibbleStream.position.y = -1.12;
+  hookLoad.add(kibble, kibbleRim, kibbleStream);
 
   trolley.add(trolleyBox, cable, hookLoad);
   jibGroup.add(trolley);
@@ -1571,64 +2057,139 @@ export function buildTowerCraneRig(
 
 export function buildMaterialTruckRig(isSoftwareGl: boolean, handles: SiteAnimationHandles): THREE.Group {
   const g = new THREE.Group();
-  const cabMat = new THREE.MeshStandardMaterial({ color: '#1D4ED8', roughness: 0.4, metalness: 0.25 });
-  const bedMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.72 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#BAE6FD', roughness: 0.15 });
-  const palletMat = new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.88 });
-  const blockMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.82 });
+  const cabMat = new THREE.MeshStandardMaterial({ color: '#1D4ED8', roughness: 0.32, metalness: 0.28 });
+  const bedMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.65, metalness: 0.45 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.4, metalness: 0.72 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#0F172A',
+    roughness: 0.08,
+    metalness: 0.12,
+    transparent: true,
+    opacity: 0.82,
+  });
+  const brickMat = new THREE.MeshStandardMaterial({ color: '#B45339', roughness: 0.88 });
+  const cementBagMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.86 });
+  const rebarMat = new THREE.MeshStandardMaterial({ color: '#991B1B', roughness: 0.42, metalness: 0.7 });
 
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.36, 3.8), bedMat);
-  bed.position.set(0, 0.82, -0.8);
-  bed.castShadow = !isSoftwareGl;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.5, 1.45), cabMat);
-  cab.position.set(0, 1.38, 1.85);
+  g.add(buildContactShadow(2.9, 6.8));
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.34, 6.1), bedMat);
+  chassis.position.set(0, 0.66, 0);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.04, 1.66, 1.62), cabMat);
+  cab.position.set(0, 1.54, 2.08);
   cab.castShadow = !isSoftwareGl;
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.65, 0.1), glassMat);
-  glass.position.set(0, 1.65, 2.58);
-  const cargo1 = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.95, 1.4), blockMat);
-  cargo1.position.set(0, 1.48, -0.1);
-  const cargo2 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.85, 1.3), palletMat);
-  cargo2.position.set(0, 1.42, -1.75);
-  g.add(bed, cab, glass, cargo1, cargo2);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.3, 0.24), steelMat);
+  bumper.position.set(0, 0.62, 2.98);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.68, 0.08), glassMat);
+  glass.position.set(0, 1.82, 2.89);
+  for (const mx of [-1.18, 1.18]) {
+    const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, 0.14), bedMat);
+    mirror.position.set(mx, 1.84, 2.55);
+    g.add(mirror);
+  }
+  const beacon = buildSafetyBeacon(handles);
+  beacon.position.set(0, 2.42, 2.2);
+  buildHeadlightsAndTail(g, 0.96, 2.96, -3.02, 0.96);
+  g.add(chassis, cab, bumper, glass, beacon);
 
-  for (const wz of [1.75, -1.45]) {
-    for (const wx of [-0.98, 0.98]) {
-      const wh = buildWheelMesh(0.42, 0.28);
-      wh.position.set(wx, 0.42, wz);
+  // Articulated hydraulic tipper cargo bed (pivots gently near rear axle when unloading)
+  const tipBed = new THREE.Group();
+  tipBed.position.set(0, 0.88, -2.55);
+  const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.18, 3.85), bedMat);
+  bedFloor.position.set(0, 0.08, 1.65);
+  bedFloor.castShadow = !isSoftwareGl;
+  const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.82, 3.85), steelMat);
+  wallL.position.set(-1.02, 0.52, 1.65);
+  const wallR = wallL.clone();
+  wallR.position.x = 1.02;
+  const headBoard = new THREE.Mesh(new THREE.BoxGeometry(2.12, 1.02, 0.1), steelMat);
+  headBoard.position.set(0, 0.62, 3.52);
+  const tailGate = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.82, 0.1), steelMat);
+  tailGate.position.set(0, 0.52, -0.22);
+  // Cargo: stacked fly-ash brick pallets, cement bags & TMT rebar bundle
+  const bricks = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.72, 1.38), brickMat);
+  bricks.position.set(0, 0.52, 0.65);
+  const cement = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.58, 1.35), cementBagMat);
+  cement.position.set(0, 0.46, 2.35);
+  const rebarBundle = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.2, 8), rebarMat);
+  rebarBundle.rotation.x = Math.PI / 2;
+  rebarBundle.position.set(0.55, 0.96, 1.55);
+  tipBed.add(bedFloor, wallL, wallR, headBoard, tailGate, bricks, cement, rebarBundle);
+  g.add(tipBed);
+
+  const wheels: THREE.Group[] = [];
+  for (const [wz, isDual] of [[2.05, false], [-0.95, true], [-2.05, true]] as Array<[number, boolean]>) {
+    for (const wx of [-1.02, 1.02]) {
+      const wh = buildWheelMesh(0.44, 0.26, isDual);
+      wh.position.set(wx, 0.44, wz);
       g.add(wh);
+      wheels.push(wh);
     }
   }
   handles.truckGroup = g;
+  handles.truckWheels = wheels;
+  handles.truckTipBed = tipBed;
   return g;
 }
 
-export function buildEngineerSuvRig(): THREE.Group {
+export function buildEngineerSuvRig(handles?: SiteAnimationHandles): THREE.Group {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.28, metalness: 0.25 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.15 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.4 });
-  const beaconMat = new THREE.MeshStandardMaterial({
-    color: '#F59E0B',
-    emissive: new THREE.Color('#F59E0B'),
-    emissiveIntensity: 0.6,
+  const bodyMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.24, metalness: 0.32 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.62, metalness: 0.35 });
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color: '#0F172A',
+    roughness: 0.08,
+    metalness: 0.15,
+    transparent: true,
+    opacity: 0.84,
   });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: '#16A34A', roughness: 0.38 });
 
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.62, 4.1), bodyMat);
-  lower.position.y = 0.64;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.62, 2.2), glassMat);
-  cabin.position.set(0, 1.24, -0.2);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 2.15), bodyMat);
-  roof.position.set(0, 1.56, -0.2);
-  const safetyStripe = new THREE.Mesh(new THREE.BoxGeometry(1.81, 0.14, 3.8), stripeMat);
-  safetyStripe.position.y = 0.68;
-  const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.22), beaconMat);
-  beacon.position.set(0, 1.66, 0.15);
-  g.add(lower, cabin, roof, safetyStripe, beacon);
+  g.add(buildContactShadow(2.4, 5.0));
 
-  for (const wz of [1.3, -1.3]) {
-    for (const wx of [-0.88, 0.88]) {
-      const wh = buildWheelMesh(0.35, 0.22);
-      wh.position.set(wx, 0.35, wz);
+  const cladding = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.26, 4.24), trimMat);
+  cladding.position.y = 0.46;
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.56, 4.18), bodyMat);
+  lower.position.y = 0.8;
+  const hoodSlope = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 1.15), bodyMat);
+  hoodSlope.position.set(0, 1.08, 1.48);
+  hoodSlope.rotation.x = 0.08;
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.66, 2.38), glassMat);
+  cabin.position.set(0, 1.38, -0.25);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.09, 2.28), bodyMat);
+  roof.position.set(0, 1.72, -0.28);
+  // Roof rails & rear spare wheel carrier
+  for (const rx of [-0.66, 0.66]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.85), trimMat);
+    rail.position.set(rx, 1.8, -0.35);
+    g.add(rail);
+  }
+  const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14), trimMat);
+  spare.rotation.x = Math.PI / 2;
+  spare.position.set(0, 0.96, -2.18);
+  const safetyStripe = new THREE.Mesh(new THREE.BoxGeometry(1.87, 0.12, 3.85), stripeMat);
+  safetyStripe.position.y = 0.72;
+  buildHeadlightsAndTail(g, 0.88, 2.1, -2.12, 0.82);
+
+  if (handles) {
+    const bar = buildSafetyBeacon(handles);
+    bar.scale.set(1.8, 0.75, 0.9);
+    bar.position.set(0, 1.78, 0.2);
+    g.add(bar);
+  } else {
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.12, 0.22),
+      new THREE.MeshStandardMaterial({ color: '#F59E0B', emissive: new THREE.Color('#F59E0B'), emissiveIntensity: 0.6 })
+    );
+    bar.position.set(0, 1.82, 0.2);
+    g.add(bar);
+  }
+  g.add(cladding, lower, hoodSlope, cabin, roof, spare, safetyStripe);
+
+  for (const wz of [1.34, -1.34]) {
+    for (const wx of [-0.92, 0.92]) {
+      const wh = buildWheelMesh(0.36, 0.24);
+      wh.position.set(wx, 0.36, wz);
       g.add(wh);
     }
   }
@@ -1769,15 +2330,43 @@ export function animateConstructionProps(
 ) {
   const workRate = shift.isBreak ? 0.12 : speedMult;
 
+  // Excavator digging cycle with turret slew, boom/dipper articulation, and bucket curl
+  if (handles.excavatorTurret && !shift.isBreak) {
+    handles.excavatorTurret.rotation.y = Math.sin(elapsed * workRate * 0.42) * 0.38;
+  }
   if (handles.excavatorArm) {
     handles.excavatorArm.rotation.x = Math.sin(elapsed * workRate * 0.9) * 0.22;
   }
   if (handles.excavatorDipper) {
-    handles.excavatorDipper.rotation.x = Math.cos(elapsed * workRate * 0.9) * 0.35;
+    handles.excavatorDipper.rotation.x = Math.cos(elapsed * workRate * 0.9) * 0.36;
   }
+  if (handles.excavatorBucket) {
+    handles.excavatorBucket.rotation.x = Math.sin(elapsed * workRate * 0.9 + 1.1) * 0.48;
+  }
+
+  // Road roller compactor drum rolling + gentle back-and-forth pass
+  if (handles.rollerDrum && !shift.isBreak) {
+    handles.rollerDrum.rotation.x += dt * 1.9 * speedMult;
+  }
+  if (handles.rollerGroup && handles.rollerBasePos && !shift.isBreak) {
+    const pass = Math.sin(elapsed * speedMult * 0.35) * 2.1;
+    handles.rollerGroup.position.z = handles.rollerBasePos[2] + pass;
+  }
+
+  // Transit RMC mixer spiral drum continuous rotation
   if (handles.mixerDrum && !shift.isBreak) {
-    handles.mixerDrum.rotation.z += dt * 1.65 * speedMult;
+    handles.mixerDrum.rotation.z += dt * 1.85 * speedMult;
   }
+
+  // Flashing amber rooftop warning beacons across vehicles & crane apex
+  if (handles.beaconLights && handles.beaconLights.length > 0) {
+    const pulse = 0.35 + (Math.sin(elapsed * 7.5) * 0.5 + 0.5) * 1.35;
+    for (let i = 0; i < handles.beaconLights.length; i++) {
+      handles.beaconLights[i].emissiveIntensity = pulse;
+    }
+  }
+
+  // Tower crane slewing, trolley travel & hoist swing
   if (handles.craneJib && !shift.isBreak) {
     handles.craneJib.rotation.y = Math.sin(elapsed * speedMult * 0.22) * 0.65;
   }
@@ -1791,21 +2380,64 @@ export function animateConstructionProps(
     handles.craneCable.position.y = -(baseLen * hoistScale) / 2;
     handles.craneHookLoad.position.y = -(baseLen * hoistScale);
   }
-  // Phase-driven slab work inside Stage 3 & Stage 4:
-  // - Shuttering (stageFrac < 0.42): props, centering ply & rebar visible; concrete pour & curing hidden
-  // - Concrete Pouring (0.42 <= stageFrac < 0.78): wet concrete wave sweeps 0->100%, drop-hose & vibrator active
-  // - Ponding Curing (stageFrac >= 0.78): full concrete deck + mortar curing check-bunds & shimmering water ponds
-  const isShuttering = stageFrac < 0.42;
-  const isPouring = stageFrac >= 0.42 && stageFrac < 0.78;
-  const isCuring = stageFrac >= 0.78;
+
+  // 4D Sub-phase timing matching src/bim/siteSimulation.ts:
+  //   shuttering: [0, SLAB_SHUTTERING_END_FRAC)
+  //   pouring:    [SLAB_SHUTTERING_END_FRAC, SLAB_POURING_END_FRAC)
+  //   curing:     [SLAB_POURING_END_FRAC, SLAB_CURING_END_FRAC)
+  //   stripping:  [SLAB_CURING_END_FRAC, 1.0]
+  const isShuttering = stageFrac < SLAB_SHUTTERING_END_FRAC;
+  const isPouring = stageFrac >= SLAB_SHUTTERING_END_FRAC && stageFrac < SLAB_POURING_END_FRAC;
+  const isCuring = stageFrac >= SLAB_POURING_END_FRAC && stageFrac < SLAB_CURING_END_FRAC;
+  const isStripping = stageFrac >= SLAB_CURING_END_FRAC;
+
   const rawPourNorm = isShuttering
     ? 0
-    : isCuring
-      ? 1
-      : Math.max(0.03, Math.min(1, (stageFrac - 0.42) / 0.36));
+    : isPouring
+      ? THREE.MathUtils.clamp(
+          (stageFrac - SLAB_SHUTTERING_END_FRAC) /
+            (SLAB_POURING_END_FRAC - SLAB_SHUTTERING_END_FRAC),
+          0.03,
+          1
+        )
+      : 1;
   const pourOsc = isPouring && !shift.isBreak ? Math.sin(elapsed * speedMult * 0.65) * 0.045 : 0;
   const pourFrac = THREE.MathUtils.clamp(rawPourNorm + pourOsc, 0.02, 1.0);
 
+  const cureNorm = isCuring
+    ? THREE.MathUtils.clamp(
+        (stageFrac - SLAB_POURING_END_FRAC) /
+          (SLAB_CURING_END_FRAC - SLAB_POURING_END_FRAC),
+        0,
+        1
+      )
+    : isStripping
+      ? 1
+      : 0;
+  const stripNorm = isStripping
+    ? THREE.MathUtils.clamp(
+        (stageFrac - SLAB_CURING_END_FRAC) / (1 - SLAB_CURING_END_FRAC),
+        0,
+        1
+      )
+    : 0;
+
+  const cureVisual = getConcreteCuringVisualState(cureNorm);
+  const stripState = getFormworkStrippingState(stripNorm);
+
+  // Update shared slab & column concrete hydration color + gloss-to-matte roughness
+  if (handles.slabConcreteMat) {
+    handles.slabConcreteMat.color.set(cureVisual.colorHex);
+    handles.slabConcreteMat.roughness = cureVisual.roughness;
+    handles.slabConcreteMat.metalness = cureVisual.metalness;
+  }
+  if (handles.colConcreteMat) {
+    handles.colConcreteMat.color.set(cureVisual.colorHex);
+    handles.colConcreteMat.roughness = cureVisual.roughness;
+    handles.colConcreteMat.metalness = cureVisual.metalness;
+  }
+
+  // Crane bucket pour stream only active during pouring
   if (handles.cranePourStream) {
     const isPouringWave = isPouring && !shift.isBreak && Math.sin(elapsed * speedMult * 0.65) > -0.25;
     handles.cranePourStream.visible = isPouringWave;
@@ -1814,11 +2446,39 @@ export function animateConstructionProps(
       handles.cranePourStream.scale.set(pulse, 1, pulse);
     }
   }
+
+  // Material/Tipper truck road drive + wheel spin + slight unloading bed tilt
   if (handles.truckGroup && handles.truckBasePos) {
-    const drive = shift.isBreak ? 0 : Math.sin(elapsed * speedMult * 0.28) * 3.8;
+    const phase = elapsed * speedMult * 0.28;
+    const drive = shift.isBreak ? 0 : Math.sin(phase) * 3.8;
+    const dx = handles.truckBasePos[0] + drive - handles.truckGroup.position.x;
     handles.truckGroup.position.x = handles.truckBasePos[0] + drive;
+    if (handles.truckWheels) {
+      const wheelRot = dx / 0.44;
+      for (let i = 0; i < handles.truckWheels.length; i++) {
+        handles.truckWheels[i].rotation.x += wheelRot;
+      }
+    }
+    if (handles.truckTipBed) {
+      const pauseNearEnd = Math.max(0, Math.abs(Math.sin(phase)) - 0.78) / 0.22;
+      handles.truckTipBed.rotation.x = shift.isBreak ? 0 : pauseNearEnd * 0.26;
+    }
   }
 
+  // Slab rebar mesh visible during shuttering & pouring only
+  if (handles.slabRebarMeshes) {
+    for (let i = 0; i < handles.slabRebarMeshes.length; i++) {
+      handles.slabRebarMeshes[i].visible = isShuttering || isPouring;
+    }
+  }
+  // Slab boom pump pipe staged during shuttering & active during pouring; removed for curing & stripping
+  if (handles.slabPumpMeshes) {
+    for (let i = 0; i < handles.slabPumpMeshes.length; i++) {
+      handles.slabPumpMeshes[i].visible = isShuttering || isPouring;
+    }
+  }
+
+  // Slab concrete layer
   if (handles.pourLayers && handles.pourLayers.length > 0) {
     for (let i = 0; i < handles.pourLayers.length; i++) {
       const layer = handles.pourLayers[i];
@@ -1830,6 +2490,46 @@ export function animateConstructionProps(
         layer.mesh.scale.x = coverW;
         layer.mesh.position.x = layer.minX + coverW / 2;
       }
+    }
+  }
+
+  // Staggered slab formwork stripping animation: edge boards tilt out -> centering ply/runners lower -> Acro-Props drop
+  if (handles.slabFormworks) {
+    for (let i = 0; i < handles.slabFormworks.length; i++) {
+      const fw = handles.slabFormworks[i];
+      fw.plyDeckGroup.visible = isStripping ? stripState.plyOpacity > 0.02 : true;
+      fw.plyDeckGroup.position.y = isStripping ? -stripState.plyDropM : 0;
+      const plyTrans = isStripping && stripState.plyOpacity < 0.99;
+      fw.plyMat.transparent = plyTrans;
+      fw.plyMat.opacity = isStripping ? stripState.plyOpacity : 1;
+      fw.runnerMat.transparent = plyTrans;
+      fw.runnerMat.opacity = isStripping ? stripState.plyOpacity : 1;
+
+      const edgeTrans = isStripping && stripState.sideBoardOpacity < 0.99;
+      fw.sideBoardMat.transparent = edgeTrans;
+      fw.sideBoardMat.opacity = isStripping ? stripState.sideBoardOpacity : 1;
+      for (let e = 0; e < fw.edgeBoards.length; e++) {
+        const eb = fw.edgeBoards[e];
+        eb.mesh.visible = isStripping ? stripState.sideBoardOpacity > 0.02 : true;
+        eb.mesh.position.set(
+          eb.baseX + eb.normalX * stripState.sideBoardOffsetM,
+          eb.baseY - stripState.sideBoardDropM,
+          eb.baseZ + eb.normalZ * stripState.sideBoardOffsetM
+        );
+        eb.mesh.rotation.x = eb.normalZ * stripState.sideBoardTiltRad;
+        eb.mesh.rotation.z = -eb.normalX * stripState.sideBoardTiltRad;
+      }
+    }
+  }
+
+  if (handles.slabPropSystem) {
+    const ps = handles.slabPropSystem;
+    ps.group.visible = isStripping ? stripState.propOpacity > 0.02 : true;
+    ps.group.position.y = isStripping ? -stripState.propDropM : 0;
+    const pTrans = isStripping && stripState.propOpacity < 0.99;
+    for (let m = 0; m < ps.materials.length; m++) {
+      ps.materials[m].transparent = pTrans;
+      ps.materials[m].opacity = isStripping ? stripState.propOpacity : 1;
     }
   }
 
@@ -1868,31 +2568,42 @@ export function animateConstructionProps(
     }
   }
 
+  // Ponding water evaporation + drying burlap strips across curing phase
   if (handles.curingLayers && handles.curingLayers.length > 0) {
     for (let i = 0; i < handles.curingLayers.length; i++) {
       const cur = handles.curingLayers[i];
       cur.group.visible = isCuring;
       if (isCuring) {
-        const cureNorm = Math.max(0, Math.min(1, (stageFrac - 0.78) / 0.22));
-        cur.waterMat.opacity = 0.42 + cureNorm * 0.24 + Math.sin(elapsed * 2.4 + i) * 0.06;
+        cur.waterMat.opacity = THREE.MathUtils.clamp(
+          cureVisual.waterOpacity + Math.sin(elapsed * 2.4 + i) * 0.03,
+          0.02,
+          0.78
+        );
+        cur.burlapMat.color.set(cureVisual.gunnyColorHex);
+        cur.bundMat.color.set(cureVisual.colorHex);
         for (let m = 0; m < cur.waterMeshes.length; m++) {
           const wm = cur.waterMeshes[m];
-          wm.scale.y = 0.8 + cureNorm * 0.45 + Math.sin(elapsed * 3.1 + m * 0.7) * 0.08;
+          wm.scale.y = Math.max(0.18, 1.15 - cureNorm * 0.85 + Math.sin(elapsed * 3.1 + m * 0.7) * 0.05);
         }
       }
     }
   }
 
-  // Phase-driven Column Rebar, Shuttering Box, Rising Concrete Pour & Damp Hessian Curing (Stages 3 & 4)
+  // Phase-driven Column Rebar, Shuttering Box, Rising Concrete Pour, Hydration Curing & De-shuttering Stripping
   if (handles.columnFormworks && handles.columnFormworks.length > 0) {
     const shutCloseFrac = isShuttering
-      ? THREE.MathUtils.clamp((stageFrac - 0.14) / 0.2, 0, 1)
+      ? THREE.MathUtils.clamp((stageFrac - 0.1) / 0.2, 0, 1)
       : 1;
     const colPourFrac = isShuttering
       ? 0
-      : isCuring
-        ? 1
-        : THREE.MathUtils.clamp((stageFrac - 0.42) / 0.34, 0.06, 1);
+      : isPouring
+        ? THREE.MathUtils.clamp(
+            (stageFrac - SLAB_SHUTTERING_END_FRAC) /
+              (SLAB_POURING_END_FRAC - SLAB_SHUTTERING_END_FRAC),
+            0.06,
+            1
+          )
+        : 1;
 
     for (let i = 0; i < handles.columnFormworks.length; i++) {
       const cf = handles.columnFormworks[i];
@@ -1901,34 +2612,95 @@ export function animateConstructionProps(
         cf.columnBoxGroup.visible = true;
         cf.wetConcreteMesh.visible = false;
         cf.curingWrapGroup.visible = false;
+        cf.backPly.position.z = cf.backBaseZ;
+        cf.backPly.rotation.x = 0;
+        cf.leftPly.position.x = cf.leftBaseX;
+        cf.leftPly.rotation.z = 0;
+        cf.rightPly.position.x = cf.rightBaseX;
+        cf.rightPly.rotation.z = 0;
+        cf.yokesGroup.position.y = 0;
+        cf.propsGroup.position.y = 0;
+        cf.plyPanelMat.transparent = false;
+        cf.plyPanelMat.opacity = 1;
         cf.frontDoorPanel.position.z = THREE.MathUtils.lerp(
           cf.frontDoorOpenZ,
           cf.frontDoorClosedZ,
           shutCloseFrac
         );
         cf.frontDoorPanel.rotation.y = (1 - shutCloseFrac) * 0.45;
+        cf.frontDoorPanel.rotation.x = 0;
         cf.frontDoorMat.transparent = false;
         cf.frontDoorMat.opacity = 1.0;
       } else if (isPouring) {
         cf.rebarGroup.visible = true;
         cf.columnBoxGroup.visible = true;
+        cf.backPly.position.z = cf.backBaseZ;
+        cf.backPly.rotation.x = 0;
+        cf.leftPly.position.x = cf.leftBaseX;
+        cf.leftPly.rotation.z = 0;
+        cf.rightPly.position.x = cf.rightBaseX;
+        cf.rightPly.rotation.z = 0;
+        cf.yokesGroup.position.y = 0;
+        cf.propsGroup.position.y = 0;
+        cf.plyPanelMat.transparent = false;
+        cf.plyPanelMat.opacity = 1;
         cf.frontDoorPanel.position.z = cf.frontDoorClosedZ;
         cf.frontDoorPanel.rotation.y = 0;
+        cf.frontDoorPanel.rotation.x = 0;
         cf.frontDoorMat.transparent = true;
-        cf.frontDoorMat.opacity = 0.36;
+        cf.frontDoorMat.opacity = 0.34;
         cf.wetConcreteMesh.visible = true;
         const fillH = Math.max(0.08, cf.colHeight * colPourFrac);
         cf.wetConcreteMesh.scale.y = fillH;
         cf.wetConcreteMesh.position.y = fillH / 2;
         cf.curingWrapGroup.visible = false;
-      } else {
-        // Curing phase: shuttering stripped off, completed column wrapped in damp hessian gunny-bags
+      } else if (isCuring) {
+        // Exposed concrete column transitioning dark glossy wet -> pale matte cured RCC + drying burlap collars
         cf.rebarGroup.visible = false;
         cf.columnBoxGroup.visible = false;
-        cf.wetConcreteMesh.visible = false;
+        cf.wetConcreteMesh.visible = true;
+        cf.wetConcreteMesh.scale.y = cf.colHeight;
+        cf.wetConcreteMesh.position.y = cf.colHeight / 2;
         cf.curingWrapGroup.visible = true;
-        const cureNorm = Math.max(0, Math.min(1, (stageFrac - 0.78) / 0.22));
-        cf.curingMoistureMat.opacity = 0.42 + cureNorm * 0.28 + Math.sin(elapsed * 2.5 + i) * 0.08;
+        cf.curingBurlapMat.color.set(cureVisual.gunnyColorHex);
+        cf.curingBurlapMat.opacity = 1;
+        cf.curingMoistureMat.opacity = THREE.MathUtils.clamp(
+          cureVisual.dampRingOpacity + Math.sin(elapsed * 2.5 + i) * 0.04,
+          0.03,
+          0.78
+        );
+      } else {
+        // Stripping phase: clamp yokes drop, all 4 ply panels slide/tilt outward exposing cured pale RCC column
+        cf.rebarGroup.visible = false;
+        cf.wetConcreteMesh.visible = true;
+        cf.wetConcreteMesh.scale.y = cf.colHeight;
+        cf.wetConcreteMesh.position.y = cf.colHeight / 2;
+
+        cf.curingWrapGroup.visible = stripState.curingWrapOpacity > 0.04;
+        cf.curingBurlapMat.opacity = stripState.curingWrapOpacity;
+        cf.curingMoistureMat.opacity = stripState.curingWrapOpacity * 0.08;
+
+        const showBox = stripState.colPanelOpacity > 0.02;
+        cf.columnBoxGroup.visible = showBox;
+        if (showBox) {
+          const panelTrans = stripState.colPanelOpacity < 0.99;
+          cf.plyPanelMat.transparent = panelTrans;
+          cf.plyPanelMat.opacity = stripState.colPanelOpacity;
+          cf.frontDoorMat.transparent = panelTrans;
+          cf.frontDoorMat.opacity = stripState.colPanelOpacity;
+
+          cf.yokesGroup.position.y = -stripState.colClampDropM;
+          cf.propsGroup.position.y = -stripState.colClampDropM * 0.6;
+          cf.backPly.position.z = cf.backBaseZ - stripState.colPanelOpenOffsetM;
+          cf.backPly.rotation.x = -stripState.colPanelTiltRad;
+          cf.frontDoorPanel.position.z = cf.frontDoorClosedZ + stripState.colPanelOpenOffsetM;
+          cf.frontDoorPanel.rotation.y = 0;
+          cf.frontDoorPanel.rotation.x = stripState.colPanelTiltRad;
+          cf.leftPly.position.x = cf.leftBaseX - stripState.colPanelOpenOffsetM;
+          cf.leftPly.rotation.z = stripState.colPanelTiltRad;
+          cf.rightPly.position.x = cf.rightBaseX + stripState.colPanelOpenOffsetM;
+          cf.rightPly.rotation.z = -stripState.colPanelTiltRad;
+        }
       }
     }
   }

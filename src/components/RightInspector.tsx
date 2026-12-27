@@ -17,8 +17,19 @@ import {
 import { createDefaultFloorConfigs, getDefaultProjectSpec } from '../bim/generator';
 import { syncIndustrialCampusBuildings } from '../bim/industrialCampus';
 import { feetToMeters, floorLabel, formatLength, metersToFeet } from '../bim/units';
+import { ALL_BUILDING_PRESETS } from '../bim/presets';
 import type { StudioTab } from './BuildingStudioModal';
 import { NumericInput } from './NumericInput';
+import {
+  CEILING_VERSION_STYLES,
+  ELEVATION_VERSION_STYLES,
+  getCeilingStyleMeta,
+  getElevationStyleMeta,
+  resolveCeilingStyle,
+  resolveElevationStyle,
+  type CeilingVersionStyle,
+  type ElevationVersionStyle,
+} from '../bim/ceilingElevationEngine';
 
 interface RightInspectorProps {
   activeModule: ModuleId;
@@ -86,6 +97,8 @@ const INTERIOR_CATALOG: Array<{
   { label: 'Street Light', category: 'street_light', dims: [0.65, 5.2, 0.65], material: '5.2m GI Pole + 60W LED', color: '#334155' },
   { label: 'Septic Tank', category: 'septic_tank', dims: [2.1, 0.42, 1.1], material: 'RCC 3-Chamber Septic Tank', color: '#94A3B8' },
   { label: 'Borewell', category: 'borewell', dims: [1.05, 1.15, 1.05], material: '150mm Bore + Submersible', color: '#0284C7' },
+  { label: 'EB Meter Board', category: 'eb_meter', dims: [0.56, 1.55, 0.34], material: 'IP65 CRCA EB Service Meter', color: '#334155' },
+  { label: 'Electric Motor', category: 'electric_motor', dims: [0.68, 0.92, 0.52], material: '1.5HP TEFC Motor + DOL Starter', color: '#0F766E' },
   { label: 'Aerocon Panel', category: 'aerocon_panel', dims: [2.4, 3.0, 0.1], material: 'Aerocon 100mm Panel', color: '#E2E8F0' },
   { label: 'Rolling Shutter', category: 'rolling_shutter', dims: [3.2, 3.2, 0.22], material: 'Galvanized Rolling Shutter', color: '#94A3B8' },
   { label: 'Split AC 1.5T', category: 'ac_unit', dims: [0.95, 0.3, 0.24], material: 'Inverter Split AC', color: '#F1F5F9' },
@@ -256,7 +269,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           onClick={() => onOpenStudio('models', draftSpec)}
           className="py-1.5 px-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded flex items-center justify-center whitespace-nowrap text-[11px]"
         >
-          30 Models
+          {ALL_BUILDING_PRESETS.length} Models
         </button>
         <button
           type="button"
@@ -516,6 +529,29 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         </div>
       </div>
 
+      <div className="grid grid-cols-1 gap-2">
+        <div>
+          <label htmlFor="prj-soil" className="block text-slate-600 font-medium mb-1">
+            Soil Condition &amp; Perimeter Piles
+          </label>
+          <select
+            id="prj-soil"
+            data-testid="inspector-soil-condition"
+            value={draftSpec.soilCondition ?? 'Standard Soil'}
+            onChange={(e) =>
+              setDraftSpec({
+                ...draftSpec,
+                soilCondition: e.target.value as 'Standard Soil' | 'Soft Soil',
+              })
+            }
+            className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white"
+          >
+            <option value="Standard Soil">Standard Soil (SBC ≥ 150 kN/m²)</option>
+            <option value="Soft Soil">Soft Soil (Deep Bored Perimeter Piles &amp; Caps)</option>
+          </select>
+        </div>
+      </div>
+
       <div>
         <label htmlFor="prj-curve-style" className="block text-slate-600 font-medium mb-1">
           Architectural Form
@@ -534,6 +570,58 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <option value="Curved Modern">Curved Modern (Arches, Bays & Vaults)</option>
           <option value="Orthogonal Box">Orthogonal Box (Straight Lines)</option>
         </select>
+      </div>
+
+      <div className="p-2.5 bg-amber-50/60 border border-amber-200/80 rounded space-y-2">
+        <div className="text-[11px] font-semibold text-slate-900">
+          V2 Ceiling &amp; Elevation Styles
+        </div>
+        <div>
+          <label htmlFor="prj-ceiling-v2" className="block text-[11px] text-slate-700 mb-1">
+            False Ceiling (v2)
+          </label>
+          <select
+            id="prj-ceiling-v2"
+            data-testid="inspector-ceiling-v2"
+            value={resolveCeilingStyle(draftSpec)}
+            onChange={(e) => {
+              const val = e.target.value as CeilingVersionStyle;
+              const nextSpec = { ...draftSpec, ceilingStyle: val };
+              setDraftSpec(nextSpec);
+              onRegenerateProject(nextSpec, `Applied False Ceiling v2: ${getCeilingStyleMeta(val).shortLabel}`);
+            }}
+            className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white text-slate-900"
+          >
+            {CEILING_VERSION_STYLES.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="prj-elev-v2" className="block text-[11px] text-slate-700 mb-1">
+            Elevation Design (v2)
+          </label>
+          <select
+            id="prj-elev-v2"
+            data-testid="inspector-elev-v2"
+            value={resolveElevationStyle(draftSpec)}
+            onChange={(e) => {
+              const val = e.target.value as ElevationVersionStyle;
+              const nextSpec = { ...draftSpec, elevationStyle: val };
+              setDraftSpec(nextSpec);
+              onRegenerateProject(nextSpec, `Applied Elevation v2: ${getElevationStyleMeta(val).shortLabel}`);
+            }}
+            className="w-full px-2 py-1.5 border border-slate-200 rounded bg-white text-slate-900"
+          >
+            {ELEVATION_VERSION_STYLES.map((st) => (
+              <option key={st.id} value={st.id}>
+                {st.label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {supportsPackageTiers(draftSpec.buildingType) && (
@@ -965,7 +1053,10 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   discipline:
                     item.category === 'ac_unit'
                       ? 'HVAC'
-                      : item.category === 'fan' || item.category === 'tube_light'
+                      : item.category === 'fan' ||
+                          item.category === 'tube_light' ||
+                          item.category === 'eb_meter' ||
+                          item.category === 'electric_motor'
                         ? 'Electrical'
                         : item.category === 'toilet' ||
                             item.category === 'urinal' ||
@@ -985,7 +1076,12 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   constructionStage:
                     item.category === 'aerocon_panel' || item.category === 'rolling_shutter'
                       ? 5
-                      : item.category === 'septic_tank' || item.category === 'borewell' || item.category === 'tap' || item.category === 'tube_light'
+                      : item.category === 'septic_tank' ||
+                          item.category === 'borewell' ||
+                          item.category === 'tap' ||
+                          item.category === 'tube_light' ||
+                          item.category === 'eb_meter' ||
+                          item.category === 'electric_motor'
                         ? 6
                         : item.category === 'street_light'
                           ? 8
@@ -1004,7 +1100,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                               ? 1.37
                               : item.category === 'wall_shelf'
                                 ? 1.9
-                                : item.category === 'street_light' || item.category === 'septic_tank' || item.category === 'borewell'
+                                : item.category === 'street_light' ||
+                                    item.category === 'septic_tank' ||
+                                    item.category === 'borewell' ||
+                                    item.category === 'eb_meter' ||
+                                    item.category === 'electric_motor'
                                   ? 0
                                   : item.category === 'tap'
                                     ? 1.15

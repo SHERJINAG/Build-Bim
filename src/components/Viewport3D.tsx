@@ -4,13 +4,27 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+import {
+  DEFAULT_REALISM_SETTINGS,
+  LENS_PRESETS,
+  LIGHTING_PRESETS,
+  computeSunAtmosphere,
+  focalLengthMmToFovDeg,
+  formatHour12,
+  getPresetDefaults,
+  type LensPresetMm,
+  type LightingPresetId,
+  type RealismSettings,
+} from '../bim/realismEngine';
 import type {
   BimProject,
   ClashIssue,
   ConstructionPlan,
   Discipline,
+  DisciplineViewMode,
   InteractiveDeviceState,
   RoomWaypoint,
+  WalkTourFocus,
 } from '../bim/types';
 import {
   DEFAULT_DEVICE_STATE,
@@ -49,6 +63,7 @@ import {
   buildExcavatorRig,
   buildMaterialTruckRig,
   buildRainSystem,
+  buildRoadRollerRig,
   buildScaffoldingAndGreenNet,
   buildSiteWelfareAndStockpiles,
   buildColumnShutteringAndPourSystem,
@@ -74,11 +89,43 @@ import {
   type ProceduralTextures,
   type SceneDeviceAnimHandles,
 } from './bim3dFactory';
+import {
+  computeSolarStudyState,
+  computeStructuralHeatmap,
+  getPbrFinishPreset,
+  PBR_FINISH_PRESETS,
+  type PbrFinishId,
+  type SnagPin,
+  type SolarSeason,
+} from '../bim/eliteEngineering';
+import {
+  buildRebarXrayGroup,
+  buildSectionPlaneIndicator,
+  buildSnagPinMarkers,
+  buildSunPathArc,
+} from './elite3dHelpers';
+import type { PlacedCatalogModel } from '../bim/modelCatalog30';
+import { buildCatalogModel3D } from './modelCatalog3d';
+import { createShowcaseTextures } from '../bim/textures3d';
+import { buildRoomTileFloorsGroup } from './showcase3dBuilder';
+import {
+  exportSketchUpCollada,
+  exportStlModel,
+  exportWavefrontObjMtl,
+} from '../bim/sketchupExporter';
+import {
+  buildSolarOverlay3DGroup,
+  computeSolarOverlayLayout,
+} from '../bim/solarOverlayEngine';
 
 export type CameraPreset = 'iso' | 'top' | 'front' | 'side' | 'walk';
 
 export interface Viewport3DHandle {
   exportGlb: () => void;
+  exportDae: () => void;
+  exportObjMtl: () => void;
+  exportStl: () => void;
+  exportPng: () => void;
   focusPoint: (pt: [number, number, number]) => void;
   setCameraPreset: (preset: CameraPreset) => void;
 }
@@ -111,6 +158,39 @@ interface Viewport3DProps {
   onExitWalk?: () => void;
   lightingMode: 'day' | 'night';
   onToggleLightingMode?: () => void;
+  rebarXray?: boolean;
+  onToggleRebarXray?: () => void;
+  loadHeatmap?: boolean;
+  onToggleLoadHeatmap?: () => void;
+  explodePct?: number;
+  onChangeExplodePct?: (val: number) => void;
+  sectionX?: number | null;
+  onChangeSectionX?: (val: number | null) => void;
+  sectionZ?: number | null;
+  onChangeSectionZ?: (val: number | null) => void;
+  pbrFinish?: PbrFinishId;
+  onChangePbrFinish?: (id: PbrFinishId) => void;
+  solarStudyOn?: boolean;
+  onToggleSolarStudy?: () => void;
+  solarSeason?: SolarSeason;
+  onChangeSolarSeason?: (s: SolarSeason) => void;
+  solarLatitude?: number;
+  onChangeSolarLatitude?: (lat: number) => void;
+  solarOverlayOn?: boolean;
+  onToggleSolarOverlay?: () => void;
+  highlightedElementIds?: string[];
+  snagPins?: SnagPin[];
+  snagPinMode?: boolean;
+  onToggleSnagPinMode?: () => void;
+  onDropSnagPin?: (pos: [number, number, number], floorLevel: number) => void;
+  onOpenCompareModal?: () => void;
+  placedModels?: PlacedCatalogModel[];
+  onOpenModelLibrary?: () => void;
+  disciplineView?: DisciplineViewMode;
+  onChangeDisciplineView?: (mode: DisciplineViewMode) => void;
+  walkFocus?: WalkTourFocus;
+  onChangeWalkFocus?: (focus: WalkTourFocus) => void;
+  onStartWalkFocus?: (focus: WalkTourFocus) => void;
 }
 
 const _vec3A = new THREE.Vector3();
@@ -163,6 +243,12 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
     const [selectedWorker, setSelectedWorker] = useState<SimulatedWorker | null>(null);
     const [deviceState, setDeviceState] = useState<InteractiveDeviceState>(DEFAULT_DEVICE_STATE);
     const [switchboardOpen, setSwitchboardOpen] = useState<boolean>(false);
+    const [realismOpen, setRealismOpen] = useState<boolean>(false);
+    const [proToolsOpen, setProToolsOpen] = useState<boolean>(false);
+    const [exportMenuOpen, setExportMenuOpen] = useState<boolean>(false);
+    const [realism, setRealism] = useState<RealismSettings>(DEFAULT_REALISM_SETTINGS);
+    const realismRef = useRef<RealismSettings>(realism);
+    realismRef.current = realism;
     const [deviceNotice, setDeviceNotice] = useState<string | null>(null);
     const [simHud, setSimHud] = useState<{
       day: number;
@@ -225,9 +311,10 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
     const stereoVrRef = useRef(false);
     stereoVrRef.current = stereoVr;
 
+    const activeWalkFocus: WalkTourFocus = props.walkFocus ?? 'rooms';
     const roomWaypoints = useMemo(
-      () => buildRoomWaypoints(props.project),
-      [props.project]
+      () => buildRoomWaypoints(props.project, activeWalkFocus),
+      [props.project, activeWalkFocus]
     );
     const roomWaypointsRef = useRef<RoomWaypoint[]>(roomWaypoints);
     roomWaypointsRef.current = roomWaypoints;
@@ -292,6 +379,8 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       simTimeHoursRef: { current: number };
       requestRender: () => void;
       rebuildScene: () => void;
+      applyRealismLook: () => void;
+      exportPng: () => void;
       setSimTimePreset: (hours: number) => void;
       updateInteriorLights: (floor: number, enabled: boolean) => void;
       flyTo: (target: [number, number, number], camPos?: [number, number, number]) => void;
@@ -356,6 +445,27 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           { binary: true }
         );
       },
+      exportDae: () => {
+        const eng = engineRef.current;
+        if (!eng) return;
+        exportSketchUpCollada(eng.buildingGroup, propsRef.current.project.spec.projectName);
+        setDeviceNotice('Exported SketchUp COLLADA (.dae)');
+      },
+      exportObjMtl: () => {
+        const eng = engineRef.current;
+        if (!eng) return;
+        exportWavefrontObjMtl(eng.buildingGroup, propsRef.current.project.spec.projectName);
+        setDeviceNotice('Exported Wavefront (.obj + .mtl)');
+      },
+      exportStl: () => {
+        const eng = engineRef.current;
+        if (!eng) return;
+        exportStlModel(eng.buildingGroup, propsRef.current.project.spec.projectName);
+        setDeviceNotice('Exported 3D Print (.stl)');
+      },
+      exportPng: () => {
+        engineRef.current?.exportPng();
+      },
       focusPoint: (pt: [number, number, number]) => {
         engineRef.current?.flyTo(pt, [pt[0] + 6, pt[1] + 4.5, pt[2] + 6]);
       },
@@ -375,7 +485,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         } else if (preset === 'walk') {
           goToWaypoint(0, false);
         } else {
-          eng.flyTo([0, h * 0.35, 0], [span * 0.95 * pScale, h * 1.25 * pScale + 4, span * 1.05 * pScale]);
+          eng.flyTo([0, h * 0.4, 0], [span * 1.15 * pScale, h * 0.72 * pScale + 2.4, span * 1.28 * pScale]);
         }
       },
     }));
@@ -417,28 +527,100 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
 
       const initAspect = width / Math.max(1, height);
       const initScale = initAspect < 1 ? Math.min(1.85, 1.05 / Math.max(0.5, initAspect)) : 1;
-      const camera = new THREE.PerspectiveCamera(48, initAspect, 0.12, 520);
-      camera.position.set(18 * initScale, 12.5 * initScale, 21 * initScale);
+      const camera = new THREE.PerspectiveCamera(44, initAspect, 0.12, 520);
+      camera.position.set(20 * initScale, 7.6 * initScale, 25 * initScale);
 
-      // 3-point warm/cool outdoor daylight rig
-      const hemi = new THREE.HemisphereLight(0xcbe4ff, 0x8f7e6c, 0.78);
+      // Calibrated architectural gradient sky dome (accurate exposure across Noon / Golden / Morning / Cloudy / Night)
+      const skyUniforms = {
+        topColor: { value: new THREE.Color(0x5b92cf) },
+        horizonColor: { value: new THREE.Color(0xdce9f5) },
+        sunColor: { value: new THREE.Color(0xfff5e0) },
+        sunDir: { value: new THREE.Vector3(0.4, 0.7, 0.5).normalize() },
+        sunHaloStrength: { value: 0.35 },
+      };
+      const sky = new THREE.Mesh(
+        new THREE.SphereGeometry(420, 32, 16),
+        new THREE.ShaderMaterial({
+          uniforms: skyUniforms,
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+          vertexShader: /* glsl */ `
+            varying vec3 vWorldPos;
+            void main() {
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vWorldPos = wp.xyz;
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: /* glsl */ `
+            uniform vec3 topColor;
+            uniform vec3 horizonColor;
+            uniform vec3 sunColor;
+            uniform vec3 sunDir;
+            uniform float sunHaloStrength;
+            varying vec3 vWorldPos;
+            void main() {
+              vec3 dir = normalize(vWorldPos);
+              float h = clamp(dir.y, 0.0, 1.0);
+              float grad = pow(h, 0.58);
+              vec3 col = mix(horizonColor, topColor, grad);
+              float sunAmt = max(dot(dir, normalize(sunDir)), 0.0);
+              col += sunColor * pow(sunAmt, 14.0) * sunHaloStrength * (1.0 - grad * 0.45);
+              col += sunColor * pow(sunAmt, 220.0) * sunHaloStrength * 1.1;
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `,
+        })
+      );
+      scene.add(sky);
+
+      // Subtle twilight / night starfield dome
+      const starGeo = new THREE.BufferGeometry();
+      const starCount = 420;
+      const starPos = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        const u = ((i * 73.137) % 1000) / 1000;
+        const v = ((i * 191.53) % 1000) / 1000;
+        const theta = u * Math.PI * 2;
+        const phi = Math.acos(0.18 + v * 0.82);
+        const r = 340;
+        starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+        starPos[i * 3 + 1] = r * Math.cos(phi);
+        starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      const starMat = new THREE.PointsMaterial({
+        color: 0xe2e8f0,
+        size: 1.5,
+        sizeAttenuation: false,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      });
+      const stars = new THREE.Points(starGeo, starMat);
+      stars.visible = false;
+      scene.add(stars);
+
+      // 3-point warm/cool outdoor daylight rig with crisp shadows
+      const hemi = new THREE.HemisphereLight(0xcbe4ff, 0x8f7e6c, 0.84);
       scene.add(hemi);
 
-      const sun = new THREE.DirectionalLight(0xfff6e5, 1.65);
+      const sun = new THREE.DirectionalLight(0xfff9f0, 2.1);
       sun.position.set(18, 28, 16);
       sun.castShadow = !isSoftwareGl;
-      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.mapSize.set(2048, 2048);
       sun.shadow.camera.near = 2;
-      sun.shadow.camera.far = 85;
-      sun.shadow.camera.left = -22;
-      sun.shadow.camera.right = 22;
-      sun.shadow.camera.top = 22;
-      sun.shadow.camera.bottom = -22;
-      sun.shadow.bias = -0.0005;
-      sun.shadow.normalBias = 0.02;
+      sun.shadow.camera.far = 120;
+      sun.shadow.camera.left = -28;
+      sun.shadow.camera.right = 28;
+      sun.shadow.camera.top = 28;
+      sun.shadow.camera.bottom = -28;
+      sun.shadow.bias = -0.00035;
+      sun.shadow.normalBias = 0.025;
       scene.add(sun);
 
-      const rim = new THREE.DirectionalLight(0xdbeafe, 0.5);
+      const rim = new THREE.DirectionalLight(0xdbeafe, 0.48);
       rim.position.set(-16, 12, -18);
       scene.add(rim);
 
@@ -457,7 +639,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       controls.maxPolarAngle = Math.PI / 2 - 0.02;
       controls.minDistance = 2.5;
       controls.maxDistance = 260;
-      controls.target.set(0, 2.5, 0);
+      controls.target.set(0, 3.3, 0);
 
       const transformControls = new TransformControls(camera, renderer.domElement);
       transformControls.setSize(0.75);
@@ -465,16 +647,21 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       scene.add(transformControls.getHelper());
 
       const textures = createProceduralTextures(renderer.capabilities.getMaxAnisotropy());
+      const showcaseTextures = createShowcaseTextures(renderer.capabilities.getMaxAnisotropy());
       const siteGroup = new THREE.Group();
       const simSiteGroup = new THREE.Group();
       const buildingGroup = new THREE.Group();
       const clashGroup = new THREE.Group();
+      const eliteOverlayGroup = new THREE.Group();
       scene.add(siteGroup);
       scene.add(simSiteGroup);
       scene.add(buildingGroup);
       scene.add(clashGroup);
+      scene.add(eliteOverlayGroup);
 
       const clipPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 50);
+      const clipPlaneX = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 200);
+      const clipPlaneZ = new THREE.Plane(new THREE.Vector3(0, 0, -1), 200);
       const meshMap = new Map<string, THREE.Object3D>();
       const workerRigs: WorkerRig[] = [];
       let simHandles: SiteAnimationHandles = { greenNetMeshes: [] };
@@ -730,6 +917,8 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
             );
 
             // Real-world solar arc & weather lighting transitions
+            sky.visible = false;
+            stars.visible = false;
             scene.background = new THREE.Color(weather.skyHex);
             scene.fog = new THREE.Fog(weather.fogHex, 65, 235);
             hemi.color.setHex(weather.hemiSkyHex);
@@ -956,19 +1145,129 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         }
       };
 
-      const applyDefaultSkyAndSun = (isNight: boolean) => {
-        const skyHex = isNight ? 0x0b1324 : 0xdce7f3;
-        scene.background = new THREE.Color(skyHex);
-        scene.fog = new THREE.Fog(skyHex, isNight ? 110 : 140, isNight ? 380 : 440);
-        hemi.color.setHex(isNight ? 0x1e3a5f : 0xcbe4ff);
-        hemi.groundColor.setHex(isNight ? 0x0f172a : 0x8f7e6c);
-        hemi.intensity = isNight ? 0.45 : 0.78;
-        sun.color.setHex(isNight ? 0x93c5fd : 0xfff6e5);
-        sun.intensity = isNight ? 0.52 : 1.65;
-        sun.position.set(18, 28, 16);
-        rim.color.setHex(isNight ? 0x38bdf8 : 0xdbeafe);
-        rim.intensity = isNight ? 0.3 : 0.5;
-        renderer.toneMappingExposure = isNight ? 1.18 : 1.08;
+      const clayOverrideMat = new THREE.MeshStandardMaterial({
+        color: 0xc2bbb0,
+        roughness: 0.92,
+        metalness: 0.0,
+        envMapIntensity: 0.14,
+        clippingPlanes: [],
+      });
+      const sketchUpMonoMat = new THREE.MeshStandardMaterial({
+        color: 0xf4f4f1,
+        roughness: 0.88,
+        metalness: 0.0,
+        envMapIntensity: 0.25,
+        clippingPlanes: [],
+      });
+      const sketchUpEdgeMat = new THREE.LineBasicMaterial({
+        color: 0x1e293b,
+        transparent: true,
+        opacity: 0.72,
+      });
+
+      const applyDefaultSkyAndSun = (isNightOverride?: boolean) => {
+        const rs = realismRef.current;
+        const effectivePreset: LightingPresetId = isNightOverride ? 'night' : rs.preset;
+        const effectiveHour = isNightOverride ? 21.5 : rs.sunHour;
+        const spec = propsRef.current.project.spec;
+        const footprintSpan = Math.max(spec.plotWidthM, spec.plotLengthM, 18);
+        const orbitDist = Math.max(36, footprintSpan * 1.9);
+        const atmo = computeSunAtmosphere(effectiveHour, rs.sunAzimuthDeg, effectivePreset, orbitDist);
+
+        // Critical: scale RoomEnvironment IBL intensity dynamically so Night/Golden/Clay aren't washed out!
+        scene.environmentIntensity =
+          rs.renderStyle === 'clay'
+            ? Math.min(atmo.environmentIntensity, 0.14)
+            : atmo.environmentIntensity;
+
+        // Sync calibrated Sky Dome vs Night Starfield
+        const showSky = rs.showSkyDome && !atmo.isNight;
+        sky.visible = true;
+        stars.visible = atmo.isNight;
+        if (atmo.isNight) {
+          skyUniforms.topColor.value.setHex(0x060d1c);
+          skyUniforms.horizonColor.value.setHex(0x162440);
+          skyUniforms.sunColor.value.setHex(0x60a5fa);
+          skyUniforms.sunHaloStrength.value = 0.08;
+        } else if (atmo.isOvercast) {
+          skyUniforms.topColor.value.setHex(0x93a4b8);
+          skyUniforms.horizonColor.value.setHex(0xdce3ec);
+          skyUniforms.sunColor.value.setHex(0xeef2f6);
+          skyUniforms.sunHaloStrength.value = 0.14;
+        } else if (effectivePreset === 'golden' || atmo.isGolden) {
+          skyUniforms.topColor.value.setHex(0x4a6b99);
+          skyUniforms.horizonColor.value.setHex(0xf2b07e);
+          skyUniforms.sunColor.value.setHex(0xffc988);
+          skyUniforms.sunHaloStrength.value = 0.62;
+        } else if (effectivePreset === 'morning') {
+          skyUniforms.topColor.value.setHex(0x639cd4);
+          skyUniforms.horizonColor.value.setHex(0xefd5be);
+          skyUniforms.sunColor.value.setHex(0xffe6bd);
+          skyUniforms.sunHaloStrength.value = 0.45;
+        } else {
+          skyUniforms.topColor.value.setHex(0x5288c9);
+          skyUniforms.horizonColor.value.setHex(0xd6e6f5);
+          skyUniforms.sunColor.value.setHex(0xfff5db);
+          skyUniforms.sunHaloStrength.value = 0.32;
+        }
+        skyUniforms.sunDir.value.set(atmo.skyDirX, Math.max(0.06, atmo.skyDirY), atmo.skyDirZ).normalize();
+        if (!showSky && !atmo.isNight) {
+          sky.visible = false;
+          scene.background = new THREE.Color(atmo.bgHex);
+        } else {
+          scene.background = null;
+        }
+
+        scene.fog = new THREE.Fog(atmo.fogHex, atmo.fogNear, atmo.fogFar);
+        hemi.color.setHex(atmo.hemiSkyHex);
+        hemi.groundColor.setHex(atmo.hemiGroundHex);
+        hemi.intensity = rs.renderStyle === 'clay' ? Math.max(0.32, atmo.hemiIntensity * 0.72) : atmo.hemiIntensity;
+        sun.color.setHex(rs.renderStyle === 'clay' ? 0xfff5e6 : atmo.sunHex);
+        sun.intensity = rs.renderStyle === 'clay' ? 1.55 : atmo.sunIntensity;
+        sun.position.set(atmo.sunX, Math.max(6, atmo.sunY), atmo.sunZ);
+        const shadowFrustum = Math.min(72, Math.max(22, footprintSpan * 1.05));
+        sun.shadow.camera.left = -shadowFrustum;
+        sun.shadow.camera.right = shadowFrustum;
+        sun.shadow.camera.top = shadowFrustum;
+        sun.shadow.camera.bottom = -shadowFrustum;
+        sun.shadow.camera.far = Math.max(120, orbitDist * 2.8);
+        sun.shadow.camera.updateProjectionMatrix();
+
+        rim.color.setHex(atmo.rimHex);
+        rim.intensity = atmo.rimIntensity;
+        rim.position.set(-atmo.sunX * 0.65, Math.max(10, atmo.sunY * 0.55), -atmo.sunZ * 0.65);
+
+        renderer.toneMappingExposure = rs.exposure;
+      };
+
+      const applyRealismLook = () => {
+        const rs = realismRef.current;
+        if (!propsRef.current.walkMode) {
+          camera.fov = focalLengthMmToFovDeg(rs.lensMm);
+          camera.updateProjectionMatrix();
+        }
+        applyDefaultSkyAndSun(propsRef.current.lightingMode === 'night');
+        rebuildSite();
+        rebuildScene();
+        requestRender();
+      };
+
+      const exportPng = () => {
+        try {
+          renderer.render(scene, camera);
+          const url = renderer.domElement.toDataURL('image/png');
+          const a = document.createElement('a');
+          const cleanName = propsRef.current.project.spec.projectName.replace(/[^a-z0-9]+/gi, '_');
+          a.href = url;
+          a.download = `${cleanName}_${realismRef.current.preset}_${Date.now()}.png`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setDeviceNotice('Saved HD 3D Render (PNG)');
+        } catch (err) {
+          console.error('PNG snapshot failed:', err);
+          setDeviceNotice('Render export unavailable');
+        }
       };
 
       const rebuildSite = () => {
@@ -990,7 +1289,14 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                 : createDefaultIndustrialCampus(campusCount, spec.plotWidthM, spec.plotLengthM, spec.floorHeightM))
             : [];
 
-        const staticKey = `${propsRef.current.project.id}:${propsRef.current.project.version}:${propsRef.current.lightingMode}:${campusList.length}:${campusList.length > 0 && simActive ? 'sim' : 'done'}`;
+        const rs = realismRef.current;
+        const effectivePreset: LightingPresetId = isNight ? 'night' : rs.preset;
+        const effectiveHour = isNight ? 21.5 : rs.sunHour;
+        const atmo = computeSunAtmosphere(effectiveHour, rs.sunAzimuthDeg, effectivePreset);
+        const groundXray =
+          propsRef.current.floorFilter === -1 ||
+          Boolean(propsRef.current.rebarXray || propsRef.current.xrayWalls || propsRef.current.mepStructureView);
+        const staticKey = `${propsRef.current.project.id}:${propsRef.current.project.version}:${propsRef.current.lightingMode}:${effectivePreset}:${Math.round(effectiveHour * 2)}:${Math.round(rs.sunAzimuthDeg / 5)}:${rs.showContext ? 1 : 0}:${rs.showContactAo ? 1 : 0}:${rs.showSkyDome ? 1 : 0}:${rs.renderStyle}:${campusList.length}:${campusList.length > 0 && simActive ? 'sim' : 'done'}:${groundXray ? 'gx1' : 'gx0'}`;
         if (staticKey === lastStaticSiteKey) {
           return;
         }
@@ -1003,64 +1309,279 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         const pW = spec.plotWidthM;
         const pL = spec.plotLengthM;
 
-        // Sync Day / Night sky, fog & sunlight rig
+        // Sync Sky Dome, Fog, Shadows & Sun Rig
         applyDefaultSkyAndSun(isNight);
 
-        const lawnSize = campusList.length > 0 ? 440 : 240;
+        const lawnSize = campusList.length > 0 ? 500 : 320;
+        const isClay = rs.renderStyle === 'clay';
         const lawn = new THREE.Mesh(
           new THREE.PlaneGeometry(lawnSize, lawnSize),
           new THREE.MeshStandardMaterial({
-            map: textures.grass,
-            color: isNight ? 0x64748b : 0xffffff,
-            roughness: 0.95,
+            map: isClay ? null : textures.grass,
+            bumpMap: isClay ? null : textures.grassBump,
+            bumpScale: 0.04,
+            color: isClay ? 0xd7d3cc : atmo.isNight ? 0x4b5c6e : atmo.isGolden ? 0xf5e2cd : 0xffffff,
+            roughness: 0.96,
             metalness: 0.0,
+            envMapIntensity: 0.25,
+            transparent: groundXray,
+            opacity: groundXray ? 0.24 : 1.0,
+            depthWrite: !groundXray,
           })
         );
         lawn.rotation.x = -Math.PI / 2;
-        lawn.position.y = -0.02;
+        lawn.position.y = -0.025;
         lawn.receiveShadow = !isSoftwareGl;
         siteGroup.add(lawn);
 
         const plotPad = new THREE.Mesh(
-          new THREE.BoxGeometry(pW, 0.04, pL),
+          new THREE.BoxGeometry(pW, 0.05, pL),
           new THREE.MeshStandardMaterial({
-            map: textures.paver,
-            roughness: 0.85,
+            map: isClay ? null : textures.paver,
+            bumpMap: isClay ? null : textures.paverBump,
+            bumpScale: 0.022,
+            color: isClay ? 0xccc7bf : atmo.isNight ? 0x94a3b8 : 0xffffff,
+            roughness: 0.88,
+            metalness: 0.02,
+            envMapIntensity: 0.4,
+            transparent: groundXray,
+            opacity: groundXray ? 0.22 : 1.0,
+            depthWrite: !groundXray,
           })
         );
         plotPad.position.set(0, 0.0, 0);
         plotPad.receiveShadow = !isSoftwareGl;
         siteGroup.add(plotPad);
 
+        // Soft Ambient Occlusion / Contact Shadow skirt directly beneath main building plinth
+        if (rs.showContactAo) {
+          const aoPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(pW * 1.18, pL * 1.18),
+            new THREE.MeshBasicMaterial({
+              map: textures.contactAo,
+              transparent: true,
+              opacity: atmo.isNight ? 0.45 : atmo.isOvercast ? 0.72 : 0.62,
+              depthWrite: false,
+              polygonOffset: true,
+              polygonOffsetFactor: -1,
+            })
+          );
+          aoPlane.rotation.x = -Math.PI / 2;
+          aoPlane.position.y = 0.032;
+          siteGroup.add(aoPlane);
+        }
+
         const boundsList = campusList.map((b) => ({ cfg: b, bnd: campusBuildingBounds(b) }));
         const estateMinX = boundsList.length
           ? Math.min(-pW / 2 - 12, ...boundsList.map((x) => x.bnd.minX - 10))
-          : -48;
+          : -68;
         const estateMaxX = boundsList.length
           ? Math.max(pW / 2 + 12, ...boundsList.map((x) => x.bnd.maxX + 10))
-          : 48;
+          : 68;
         const estateMinZ = boundsList.length
           ? Math.min(-pL / 2 - 12, ...boundsList.map((x) => x.bnd.minZ - 10))
           : -48;
-        const estateSpanX = Math.max(96, estateMaxX - estateMinX);
+        const estateSpanX = Math.max(136, estateMaxX - estateMinX);
         const estateCenterX = (estateMinX + estateMaxX) / 2;
 
-        const roadMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.88 });
-        const dashMat = new THREE.MeshBasicMaterial({ color: '#FACC15' });
-        const roadLen = campusList.length > 0 ? estateSpanX : 96;
-        const roadZ = pL / 2 + 5.2;
-        const road = new THREE.Mesh(new THREE.BoxGeometry(roadLen, 0.04, 8.8), roadMat);
+        // Textured Asphalt Road + Raised Concrete Sidewalks & Curbs
+        const roadMat = new THREE.MeshStandardMaterial({
+          map: isClay ? null : textures.asphalt,
+          bumpMap: isClay ? null : textures.asphaltBump,
+          bumpScale: 0.02,
+          color: isClay ? 0xb4afa7 : atmo.isNight ? 0x64748b : 0xffffff,
+          roughness: 0.86,
+          metalness: 0.04,
+          envMapIntensity: 0.38,
+        });
+        const curbMat = new THREE.MeshStandardMaterial({
+          bumpMap: isClay ? null : textures.concreteBump,
+          bumpScale: 0.015,
+          color: isClay ? 0xdad5cd : 0xcbd5e1,
+          roughness: 0.84,
+        });
+        const dashMat = new THREE.MeshBasicMaterial({ color: isClay ? 0xf5f5f4 : 0xfacc15 });
+        const crosswalkMat = new THREE.MeshBasicMaterial({ color: isClay ? 0xf5f5f4 : 0xe2e8f0 });
+        const roadLen = campusList.length > 0 ? estateSpanX : 136;
+        const roadZ = pL / 2 + 5.6;
+        const roadW = 8.4;
+        const road = new THREE.Mesh(new THREE.BoxGeometry(roadLen, 0.04, roadW), roadMat);
         road.position.set(campusList.length > 0 ? estateCenterX : 0, -0.01, roadZ);
         road.receiveShadow = !isSoftwareGl;
         siteGroup.add(road);
 
-        const dashGeo = new THREE.BoxGeometry(2.2, 0.01, 0.16);
-        const dStart = campusList.length > 0 ? Math.floor(estateMinX + 4) : -40;
-        const dEnd = campusList.length > 0 ? Math.ceil(estateMaxX - 4) : 40;
-        for (let rx = dStart; rx <= dEnd; rx += 6) {
+        // Front & rear sidewalks with raised curb lip
+        const sidewalkDepth = 1.65;
+        for (const side of [-1, 1]) {
+          const sw = new THREE.Mesh(new THREE.BoxGeometry(roadLen, 0.12, sidewalkDepth), curbMat);
+          sw.position.set(
+            campusList.length > 0 ? estateCenterX : 0,
+            0.035,
+            roadZ + side * (roadW / 2 + sidewalkDepth / 2)
+          );
+          sw.receiveShadow = !isSoftwareGl;
+          siteGroup.add(sw);
+        }
+
+        // Center dashed lane markings
+        const dashGeo = new THREE.BoxGeometry(2.4, 0.012, 0.15);
+        const dStart = campusList.length > 0 ? Math.floor(estateMinX + 4) : -58;
+        const dEnd = campusList.length > 0 ? Math.ceil(estateMaxX - 4) : 58;
+        for (let rx = dStart; rx <= dEnd; rx += 6.2) {
           const dash = new THREE.Mesh(dashGeo, dashMat);
-          dash.position.set(rx, 0.015, roadZ);
+          dash.position.set(rx, 0.016, roadZ);
           siteGroup.add(dash);
+        }
+        // Pedestrian zebra crossing aligned to plot entry
+        const zebraGeo = new THREE.BoxGeometry(0.46, 0.012, 2.2);
+        for (let zi = -3; zi <= 3; zi++) {
+          const s1 = new THREE.Mesh(zebraGeo, crosswalkMat);
+          s1.position.set(pW * 0.42 + zi * 0.86, 0.017, roadZ - 1.5);
+          const s2 = new THREE.Mesh(zebraGeo, crosswalkMat);
+          s2.position.set(pW * 0.42 + zi * 0.86, 0.017, roadZ + 1.5);
+          siteGroup.add(s1, s2);
+        }
+
+        // Realistic Surrounding Context: Composite Trees, Far-Sidewalk Lamps & Distant Massing
+        if (rs.showContext && boundsList.length === 0) {
+          const treeCoords: Array<[number, number, number]> = [
+            [-pW / 2 - 5.2, -pL / 2 - 3.0, 1.12],
+            [-pW / 2 - 6.0, 0.8, 0.94],
+            [-pW / 2 - 4.8, pL / 2 - 1.5, 1.08],
+            [pW / 2 + 5.4, -pL / 2 - 2.8, 1.15],
+            [pW / 2 + 6.8, -0.6, 0.9],
+            [-pW * 0.45, -pL / 2 - 6.2, 1.04],
+            [pW * 0.36, -pL / 2 - 6.8, 1.2],
+            [-pW - 9.5, roadZ + 8.5, 1.26],
+            [pW + 9.2, roadZ + 8.2, 1.18],
+          ];
+          const trunkMat = new THREE.MeshStandardMaterial({
+            color: isClay ? 0x9b948a : 0x543a2d,
+            roughness: 0.94,
+            envMapIntensity: 0.15,
+          });
+          const canopyMat = new THREE.MeshStandardMaterial({
+            color: isClay ? 0xb4afa7 : 0xffffff,
+            roughness: 0.9,
+            metalness: 0.0,
+            envMapIntensity: 0.16,
+          });
+          const treeAoMat = new THREE.MeshBasicMaterial({
+            map: textures.contactAo,
+            transparent: true,
+            opacity: atmo.isNight ? 0.25 : 0.48,
+            depthWrite: false,
+          });
+          const trunkGeo = new THREE.CylinderGeometry(0.11, 0.22, 2.35, 8);
+          const puffGeo = new THREE.DodecahedronGeometry(1.05, 1);
+          const treeAoGeo = new THREE.PlaneGeometry(4.2, 4.2);
+
+          const totalPuffs = treeCoords.length * 4;
+          const canopyInst = new THREE.InstancedMesh(puffGeo, canopyMat, totalPuffs);
+          canopyInst.castShadow = !isSoftwareGl;
+          canopyInst.receiveShadow = !isSoftwareGl;
+          const dummy = new THREE.Object3D();
+          const leafPalette = [0x3b5c1a, 0x476b22, 0x325730, 0x527536];
+          let puffIdx = 0;
+
+          treeCoords.forEach(([tx, tz, sc], ti) => {
+            const tr = new THREE.Mesh(trunkGeo, trunkMat);
+            tr.position.set(tx, 1.17 * sc, tz);
+            tr.scale.set(sc, sc, sc);
+            tr.castShadow = !isSoftwareGl;
+            siteGroup.add(tr);
+
+            if (rs.showContactAo) {
+              const ao = new THREE.Mesh(treeAoGeo, treeAoMat);
+              ao.rotation.x = -Math.PI / 2;
+              ao.scale.set(sc, sc, 1);
+              ao.position.set(tx, 0.015, tz);
+              siteGroup.add(ao);
+            }
+
+            const offsets: Array<[number, number, number, number, number]> = [
+              [0, 3.15, 0, 1.05, 0.88],
+              [0.64, 2.75, 0.36, 0.72, 0.78],
+              [-0.6, 2.8, -0.35, 0.78, 0.82],
+              [0.14, 2.9, -0.58, 0.68, 0.76],
+            ];
+            for (const [ox, oy, oz, rx, ry] of offsets) {
+              dummy.position.set(tx + ox * sc, oy * sc, tz + oz * sc);
+              dummy.rotation.set(ti * 0.4 + puffIdx * 0.25, puffIdx * 0.7, 0);
+              dummy.scale.set(rx * sc, ry * sc, rx * sc);
+              dummy.updateMatrix();
+              canopyInst.setMatrixAt(puffIdx, dummy.matrix);
+              if (!isClay) {
+                canopyInst.setColorAt(
+                  puffIdx,
+                  new THREE.Color(leafPalette[(ti + puffIdx) % leafPalette.length]).multiplyScalar(
+                    atmo.isNight ? 0.48 : atmo.isGolden ? 1.02 : 0.94
+                  )
+                );
+              }
+              puffIdx++;
+            }
+          });
+          canopyInst.instanceMatrix.needsUpdate = true;
+          if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+          siteGroup.add(canopyInst);
+
+          // Boulevard Streetlamps along the FAR sidewalk (never duplicating plot front wall lamps!)
+          const lampPoleMat = new THREE.MeshStandardMaterial({
+            color: isClay ? 0x8e887f : 0x1e293b,
+            roughness: 0.34,
+            metalness: 0.78,
+          });
+          const bulbMat = new THREE.MeshStandardMaterial({
+            color: 0xfffbeb,
+            emissive: new THREE.Color(0xfde68a),
+            emissiveIntensity: atmo.streetlampIntensity,
+            roughness: 0.2,
+          });
+          const lPoleGeo = new THREE.CylinderGeometry(0.055, 0.085, 5.1, 8);
+          const lArmGeo = new THREE.BoxGeometry(0.08, 0.08, 1.15);
+          const lHeadGeo = new THREE.BoxGeometry(0.32, 0.09, 0.56);
+          const lampXs = [-pW * 1.45, -pW * 0.55, pW * 0.55, pW * 1.45];
+          for (const lx of lampXs) {
+            const lz = roadZ + roadW / 2 + 0.72;
+            const pole = new THREE.Mesh(lPoleGeo, lampPoleMat);
+            pole.position.set(lx, 2.55, lz);
+            pole.castShadow = !isSoftwareGl;
+            const arm = new THREE.Mesh(lArmGeo, lampPoleMat);
+            arm.position.set(lx, 5.05, lz - 0.52);
+            const head = new THREE.Mesh(lHeadGeo, bulbMat);
+            head.position.set(lx, 4.98, lz - 0.96);
+            siteGroup.add(pole, arm, head);
+          }
+
+          // Distant low-contrast neighboring architectural silhouettes with subtle parapet caps
+          const neighborMat = new THREE.MeshStandardMaterial({
+            color: isClay ? 0xbfb8ae : atmo.isNight ? 0x182234 : atmo.isGolden ? 0xbeb5aa : 0xaeb8c4,
+            roughness: 0.94,
+            metalness: 0.0,
+            envMapIntensity: 0.14,
+          });
+          const neighborCapMat = new THREE.MeshStandardMaterial({
+            color: isClay ? 0xaba49a : atmo.isNight ? 0x0f172a : 0x7a8594,
+            roughness: 0.92,
+            envMapIntensity: 0.12,
+          });
+          const neighborSpecs: Array<[number, number, number, number, number]> = [
+            [-pW * 2.55, -pL * 0.85, 11, 5.4, 10],
+            [pW * 2.65, -pL * 0.8, 12, 7.6, 11],
+            [-pW * 1.15, -pL * 2.45, 13, 6.2, 10],
+            [pW * 1.1, -pL * 2.55, 11, 8.2, 10],
+            [-pW * 2.4, roadZ + 17.5, 12, 5.0, 9],
+            [pW * 2.45, roadZ + 18.0, 13, 6.4, 10],
+          ];
+          for (const [nx, nz, nw, nh, nd] of neighborSpecs) {
+            const bldg = new THREE.Mesh(new THREE.BoxGeometry(nw, nh, nd), neighborMat);
+            bldg.position.set(nx, nh / 2 - 0.02, nz);
+            bldg.receiveShadow = !isSoftwareGl;
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(nw + 0.25, 0.28, nd + 0.25), neighborCapMat);
+            cap.position.set(nx, nh + 0.08, nz);
+            siteGroup.add(bldg, cap);
+          }
         }
 
         // 10-20 Industrial Campus Estate Buildings (PEB Sheds, Warehouses, Canteen & College-Style Hostels)
@@ -1393,17 +1914,25 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         // 2c. Column Rebar Cages, Inspection Shuttering Boxes, Tremie Pour Hopper & Hessian Curing Wraps (Stages 3..4)
         simSiteGroup.add(buildColumnShutteringAndPourSystem(project, activeStage, isSoftwareGl, simHandles));
 
-        // 3. Stage-Specific Construction Vehicles & Visiting Engineer Site SUV
+        // 3. Stage-Specific Realistic Construction Vehicles & Visiting Engineer Site SUV
         if (activeStage <= 2) {
           const jcb = buildExcavatorRig(isSoftwareGl, simHandles);
-          jcb.position.set(stations.stockpileZone[0] - 1.5, 0, project.spec.plotLengthM * 0.22);
-          jcb.rotation.y = -0.65;
+          jcb.position.set(stations.stockpileZone[0] - 1.8, 0, project.spec.plotLengthM * 0.2);
+          jcb.rotation.y = -0.68;
           simSiteGroup.add(jcb);
+
+          const roller = buildRoadRollerRig(isSoftwareGl, simHandles);
+          const rollerZ = -project.spec.plotLengthM * 0.04;
+          simHandles.rollerBasePos = [-project.spec.plotWidthM * 0.34, 0, rollerZ];
+          roller.position.set(simHandles.rollerBasePos[0], 0, rollerZ);
+          roller.rotation.y = 0.24;
+          simSiteGroup.add(roller);
         }
         if (activeStage >= 2 && activeStage <= 4) {
           const mixer = buildConcreteMixerRig(isSoftwareGl, simHandles);
           mixer.position.set(stations.mixerPad[0], 0, stations.mixerPad[2]);
-          mixer.rotation.y = -Math.PI * 0.65;
+          // Cab faces front road (+Z), rear discharge chute faces plot/pump pipe neatly along right staging lane
+          mixer.rotation.y = 0.14;
           simSiteGroup.add(mixer);
         }
         if (activeStage >= 2 && activeStage <= 6) {
@@ -1415,16 +1944,16 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           crane.position.set(stations.craneBase[0], 0, stations.craneBase[2]);
           simSiteGroup.add(crane);
         }
-        if (activeStage >= 4) {
+        if (activeStage >= 3) {
           const truck = buildMaterialTruckRig(isSoftwareGl, simHandles);
-          const roadZ = project.spec.plotLengthM / 2 + 3.4;
-          simHandles.truckBasePos = [2.2, 0, roadZ];
-          truck.position.set(2.2, 0, roadZ);
+          const roadZ = project.spec.plotLengthM / 2 + 3.6;
+          simHandles.truckBasePos = [-1.2, 0, roadZ];
+          truck.position.set(-1.2, 0, roadZ);
           truck.rotation.y = Math.PI / 2;
           simSiteGroup.add(truck);
         }
 
-        const suv = buildEngineerSuvRig();
+        const suv = buildEngineerSuvRig(simHandles);
         suv.position.set(stations.suvParking[0], 0, stations.suvParking[2]);
         suv.rotation.y = 0.28;
         simSiteGroup.add(suv);
@@ -1637,6 +2166,9 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         while (clashGroup.children.length > 0) {
           clashGroup.remove(clashGroup.children[0]);
         }
+        while (eliteOverlayGroup.children.length > 0) {
+          eliteOverlayGroup.remove(eliteOverlayGroup.children[0]);
+        }
 
         const {
           project,
@@ -1652,12 +2184,95 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           clashes,
           walkMode,
           lightingMode,
+          rebarXray = false,
+          loadHeatmap = false,
+          explodePct = 0,
+          sectionX = null,
+          sectionZ = null,
+          pbrFinish = 'default',
+          solarStudyOn = false,
+          solarSeason = 'equinox',
+          solarLatitude = 13.08,
+          solarOverlayOn = false,
+          highlightedElementIds = [],
+          snagPins = [],
+          placedModels = [],
+          disciplineView = 'all',
+          walkFocus = 'rooms',
         } = propsRef.current;
 
-        const effectiveXray = Boolean(xrayWalls || mepStructureView);
+        const effectiveDisciplineMode: DisciplineViewMode =
+          walkMode && walkFocus !== 'rooms' ? walkFocus : disciplineView;
+        const effectiveXray = Boolean(
+          xrayWalls ||
+            mepStructureView ||
+            rebarXray ||
+            loadHeatmap ||
+            effectiveDisciplineMode !== 'all'
+        );
+        const isTargetMepElement = (el: (typeof project.elements)[number]): boolean => {
+          if (effectiveDisciplineMode === 'plumbing') return el.discipline === 'Plumbing';
+          if (effectiveDisciplineMode === 'electrical') {
+            return (
+              el.discipline === 'Electrical' ||
+              el.category === 'eb_meter' ||
+              el.category === 'electric_motor'
+            );
+          }
+          if (effectiveDisciplineMode === 'mechanical') {
+            return (
+              el.discipline === 'HVAC' ||
+              el.category === 'electric_motor' ||
+              el.category === 'pump' ||
+              el.category === 'industrial_machine' ||
+              el.category === 'rolling_shutter'
+            );
+          }
+          return false;
+        };
+        const isGhostContextElement = (el: (typeof project.elements)[number]): boolean =>
+          [
+            'wall',
+            'aerocon_panel',
+            'slab',
+            'column',
+            'beam',
+            'footing',
+            'lintel',
+            'stair',
+            'roof',
+            'parapet',
+            'door',
+            'window',
+            'compound_wall',
+            'gate',
+          ].includes(el.category);
+        const heatmapMap = loadHeatmap ? computeStructuralHeatmap(project) : null;
+        const finishPreset = pbrFinish !== 'default' ? getPbrFinishPreset(pbrFinish) : null;
+        const highlightSet = highlightedElementIds.length > 0 ? new Set(highlightedElementIds) : null;
 
         const isNight = lightingMode === 'night';
         clipPlane.constant = walkMode ? 50 : cutawayHeightM;
+        clipPlaneX.constant = walkMode || sectionX === null ? 200 : sectionX;
+        clipPlaneZ.constant = walkMode || sectionZ === null ? 200 : sectionZ;
+        const activeClipPlanes = [clipPlane, clipPlaneX, clipPlaneZ];
+
+        if (solarStudyOn && !walkMode) {
+          const solarState = computeSolarStudyState({
+            latitudeDeg: solarLatitude,
+            season: solarSeason,
+            hour: isNight ? 21 : realismRef.current.sunHour,
+          });
+          const orbitRadius = Math.max(12, Math.hypot(project.spec.plotWidthM, project.spec.plotLengthM) * 0.56);
+          sun.position.set(
+            solarState.sunDir[0] * orbitRadius * 1.4,
+            Math.max(4, solarState.sunDir[1] * orbitRadius * 1.4),
+            solarState.sunDir[2] * orbitRadius * 1.4
+          );
+          eliteOverlayGroup.add(
+            buildSunPathArc(orbitRadius, solarLatitude, solarSeason, solarState)
+          );
+        }
 
         const activeStage = getActiveSimulationStage(simProgress);
         const simActive = simProgress < 100 || simPlaying;
@@ -1676,8 +2291,9 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         const maxActiveSlabRank = activeSlabElements.length
           ? Math.max(...activeSlabElements.map((s) => (s.floorLevel === 99 ? 99 : s.floorLevel)))
           : -1;
+        // Keep animated concrete slab & columns visible through curing color change & stripping (swap back to static BIM at stageFrac >= 0.98)
         const hiddenShutteringSlabIds = new Set(
-          stageFrac < 0.78
+          stageFrac < 0.98
             ? activeSlabElements
                 .filter((s) => (s.floorLevel === 99 ? 99 : s.floorLevel) === maxActiveSlabRank)
                 .map((s) => s.bimId)
@@ -1688,7 +2304,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
             ? getActivePouringColumnElements(project, activeStage)
             : [];
         const hiddenShutteringColumnIds = new Set(
-          stageFrac < 0.78 ? activeColumnElements.map((c) => c.bimId) : []
+          stageFrac < 0.98 ? activeColumnElements.map((c) => c.bimId) : []
         );
         const activeSlabIdSet = new Set(activeSlabElements.map((s) => s.bimId));
         const activeColumnIdSet = new Set(activeColumnElements.map((c) => c.bimId));
@@ -1720,11 +2336,17 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         };
 
         for (const el of project.elements) {
-          if (!visibleDisciplines[el.discipline]) continue;
+          const activeTradeMatch = effectiveDisciplineMode !== 'all' && isTargetMepElement(el);
+          const ghostMatch = effectiveDisciplineMode !== 'all' && !activeTradeMatch && isGhostContextElement(el);
+          if (effectiveDisciplineMode !== 'all') {
+            if (!activeTradeMatch && !ghostMatch) continue;
+          } else {
+            if (!visibleDisciplines[el.discipline]) continue;
+          }
           if (floorFilter !== 'all' && el.floorLevel !== floorFilter) continue;
           const preMasonryColumnVisible =
             el.category === 'column' && simProgress < 100 && activeStage <= 4;
-          if (el.concealed && !effectiveXray && !preMasonryColumnVisible) continue;
+          if (el.concealed && !effectiveXray && !preMasonryColumnVisible && !activeTradeMatch) continue;
           if (simProgress < 100 && el.constructionStage > activeStage) continue;
           if (hiddenShutteringSlabIds.has(el.bimId)) continue;
           if (hiddenShutteringColumnIds.has(el.bimId)) continue;
@@ -1732,7 +2354,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           let activeElScaleY = 1;
           if (simProgress < 100 && el.constructionStage === activeStage) {
             if (
-              stageFrac >= 0.78 &&
+              stageFrac >= 0.98 &&
               (activeSlabIdSet.has(el.bimId) || activeColumnIdSet.has(el.bimId))
             ) {
               activeElScaleY = 1;
@@ -1747,23 +2369,177 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           }
 
           const isSelected = el.bimId === selectedId;
+          const rsNow = realismRef.current;
+          const atmoNow = computeSunAtmosphere(
+            isNight ? 21.5 : rsNow.sunHour,
+            rsNow.sunAzimuthDeg,
+            isNight ? 'night' : rsNow.preset
+          );
           const meshGroup = buildBimElementMesh(
             el,
             textures,
             isSoftwareGl,
             isSelected,
             effectiveXray,
-            [clipPlane],
+            activeClipPlanes,
             walkMode,
             portalsByFloor.get(el.floorLevel) ?? [],
-            isNight,
+            atmoNow.isNight,
             {
               interiorTier: project.spec.interiorTier,
               exteriorTier: project.spec.exteriorTier,
               deviceState: deviceStateRef.current,
               animHandles: nextAnimHandles,
+              windowEmissiveIntensity: atmoNow.windowEmissiveIntensity,
+              showcaseTextures,
             }
           );
+
+          // Exploded Vertical Floor Stack offset
+          if (!walkMode && explodePct > 0) {
+            const rank =
+              el.floorLevel === -1
+                ? 0
+                : el.floorLevel === 99
+                  ? project.spec.floorsCount + 1.2
+                  : el.floorLevel + 1;
+            meshGroup.position.y += rank * explodePct * 0.038;
+          }
+
+          const heatEntry = heatmapMap?.[el.bimId];
+          const isHighlighted = highlightSet?.has(el.bimId) ?? false;
+          const isConcreteStruct =
+            el.category === 'column' ||
+            el.category === 'beam' ||
+            el.category === 'slab' ||
+            el.category === 'footing' ||
+            el.category === 'lintel';
+
+          if (ghostMatch && !isSelected) {
+            meshGroup.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const m = obj as THREE.Mesh;
+                m.material = new THREE.MeshStandardMaterial({
+                  color: '#CBD5E1',
+                  transparent: true,
+                  opacity: 0.13,
+                  depthWrite: false,
+                  roughness: 0.88,
+                  clippingPlanes: activeClipPlanes,
+                });
+                m.castShadow = false;
+              }
+            });
+          } else if (rebarXray && isConcreteStruct) {
+            meshGroup.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const m = obj as THREE.Mesh;
+                m.material = new THREE.MeshStandardMaterial({
+                  color: '#94A3B8',
+                  transparent: true,
+                  opacity: 0.22,
+                  depthWrite: false,
+                  roughness: 0.75,
+                  clippingPlanes: activeClipPlanes,
+                });
+              }
+            });
+          } else if (heatEntry) {
+            meshGroup.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const m = obj as THREE.Mesh;
+                m.material = new THREE.MeshStandardMaterial({
+                  color: heatEntry.colorHex,
+                  emissive: heatEntry.colorHex,
+                  emissiveIntensity: 0.22,
+                  roughness: 0.45,
+                  metalness: 0.12,
+                  clippingPlanes: activeClipPlanes,
+                });
+              }
+            });
+          } else if (isHighlighted && !isSelected) {
+            meshGroup.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const m = obj as THREE.Mesh;
+                m.material = new THREE.MeshStandardMaterial({
+                  color: '#4F46E5',
+                  emissive: '#38BDF8',
+                  emissiveIntensity: 0.48,
+                  roughness: 0.3,
+                  clippingPlanes: activeClipPlanes,
+                });
+              }
+            });
+          } else if (finishPreset && !isSelected) {
+            const targetColor =
+              el.category === 'slab'
+                ? finishPreset.floorColor
+                : el.category === 'facade_louver' || el.category === 'parapet' || el.category === 'canopy'
+                  ? finishPreset.facadeColor
+                  : el.category === 'wall' || el.category === 'aerocon_panel'
+                    ? finishPreset.wallColor
+                    : null;
+            if (targetColor) {
+              meshGroup.traverse((obj) => {
+                if ((obj as THREE.Mesh).isMesh) {
+                  const m = obj as THREE.Mesh;
+                  const mat = m.material as THREE.MeshStandardMaterial;
+                  if (mat && mat.isMeshStandardMaterial && !mat.transparent) {
+                    const cloned = mat.clone();
+                    cloned.color.set(targetColor);
+                    cloned.roughness = finishPreset.roughness;
+                    cloned.metalness = finishPreset.metalness;
+                    cloned.clippingPlanes = activeClipPlanes;
+                    m.material = cloned;
+                  }
+                }
+              });
+            }
+          } else if (rsNow.renderStyle === 'clay' && !isSelected) {
+            clayOverrideMat.clippingPlanes = activeClipPlanes;
+            meshGroup.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const m = obj as THREE.Mesh;
+                const mat = m.material as THREE.Material & { transparent?: boolean };
+                if (!mat?.transparent) {
+                  m.material = clayOverrideMat;
+                }
+              }
+            });
+          } else if (rsNow.renderStyle === 'sketchup_mono' && !isSelected) {
+            sketchUpMonoMat.clippingPlanes = activeClipPlanes;
+            meshGroup.traverse((obj) => {
+              if ((obj as THREE.Mesh).isMesh) {
+                const m = obj as THREE.Mesh;
+                const mat = m.material as THREE.Material & { transparent?: boolean };
+                if (!mat?.transparent) {
+                  m.material = sketchUpMonoMat;
+                }
+              }
+            });
+          }
+
+          // SketchUp Pro Architectural Crisp Edge Linework Overlay
+          if (
+            (rsNow.renderStyle === 'sketchup' || rsNow.renderStyle === 'sketchup_mono') &&
+            !['pipe_supply', 'pipe_drain', 'pipe_rain', 'conduit', 'duct', 'tree', 'rebar_cage'].includes(el.category)
+          ) {
+            const toEdge: THREE.Mesh[] = [];
+            meshGroup.traverse((obj) => {
+              const m = obj as THREE.Mesh;
+              if (!m.isMesh) return;
+              const mat = m.material as THREE.Material & { transparent?: boolean };
+              if (mat?.transparent) return;
+              toEdge.push(m);
+            });
+            for (const m of toEdge) {
+              const edges = new THREE.EdgesGeometry(m.geometry, 26);
+              const lines = new THREE.LineSegments(edges, sketchUpEdgeMat);
+              lines.userData = { excludeFromExport: true, excludeFromRay: true };
+              m.add(lines);
+            }
+          }
 
           if (activeElScaleY < 1) {
             meshGroup.scale.y = activeElScaleY;
@@ -1775,6 +2551,109 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           if (isSelected && !walkMode) {
             transformControls.attach(meshGroup);
           }
+        }
+
+        // Room-by-Room Realistic PBR Floor Tile Overlays
+        const activeRenderStyle = realismRef.current.renderStyle;
+        if (
+          !effectiveXray &&
+          effectiveDisciplineMode === 'all' &&
+          activeRenderStyle !== 'clay' &&
+          activeRenderStyle !== 'sketchup_mono' &&
+          project.rooms.length > 0 &&
+          simProgress >= 85
+        ) {
+          const tileGroup = buildRoomTileFloorsGroup(
+            project.rooms,
+            0.45,
+            Math.max(2.8, project.spec.floorHeightM),
+            showcaseTextures,
+            (fl) => floorFilter === 'all' || fl === floorFilter,
+            activeClipPlanes
+          );
+          if (explodePct > 0 && !walkMode) {
+            tileGroup.children.forEach((child, idx) => {
+              const rm = project.rooms.filter((r) => !r.isVoid)[idx];
+              if (rm) child.position.y += (rm.floorLevel + 1) * explodePct * 0.038;
+            });
+          }
+          buildingGroup.add(tileGroup);
+        }
+
+        // Elite Overlays: 3D Rebar Cages, Section Plane Frames & 3D Snag Pins
+        if (rebarXray) {
+          const rebarGroup = buildRebarXrayGroup(project, isSoftwareGl);
+          rebarGroup.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              const mat = (obj as THREE.Mesh).material as THREE.Material;
+              if (mat) mat.clippingPlanes = activeClipPlanes;
+            }
+          });
+          eliteOverlayGroup.add(rebarGroup);
+        }
+        if (!walkMode && sectionX !== null) {
+          eliteOverlayGroup.add(
+            buildSectionPlaneIndicator(
+              'x',
+              sectionX,
+              project.spec.plotWidthM + 4,
+              project.spec.floorsCount * project.spec.floorHeightM + 4.5,
+              project.spec.plotLengthM + 4
+            )
+          );
+        }
+        if (!walkMode && sectionZ !== null) {
+          eliteOverlayGroup.add(
+            buildSectionPlaneIndicator(
+              'z',
+              sectionZ,
+              project.spec.plotWidthM + 4,
+              project.spec.floorsCount * project.spec.floorHeightM + 4.5,
+              project.spec.plotLengthM + 4
+            )
+          );
+        }
+        if (snagPins.length > 0) {
+          eliteOverlayGroup.add(buildSnagPinMarkers(snagPins, floorFilter));
+        }
+        if (solarOverlayOn && (simProgress >= 85 || !simActive)) {
+          const layout = computeSolarOverlayLayout(project, solarLatitude);
+          if (layout.panelCount > 0) {
+            const solarGroup = buildSolarOverlay3DGroup(layout);
+            solarGroup.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                const mat = (child as THREE.Mesh).material;
+                if (Array.isArray(mat)) {
+                  mat.forEach((m) => { m.clippingPlanes = activeClipPlanes; });
+                } else if (mat) {
+                  mat.clippingPlanes = activeClipPlanes;
+                }
+              }
+            });
+            eliteOverlayGroup.add(solarGroup);
+          }
+        }
+        if (placedModels.length > 0) {
+          const catalogGroup = new THREE.Group();
+          catalogGroup.name = 'placedCatalogModels';
+          for (const pm of placedModels) {
+            const obj = buildCatalogModel3D(pm.modelId);
+            obj.position.set(pm.position[0], pm.position[1], pm.position[2]);
+            obj.rotation.y = pm.rotationY;
+            obj.scale.setScalar(pm.scale || 1);
+            obj.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                const mat = (child as THREE.Mesh).material;
+                if (Array.isArray(mat)) {
+                  mat.forEach((m) => { m.clippingPlanes = activeClipPlanes; });
+                } else if (mat) {
+                  mat.clippingPlanes = activeClipPlanes;
+                }
+              }
+            });
+            catalogGroup.add(obj);
+          }
+          eliteOverlayGroup.add(catalogGroup);
         }
 
         deviceAnimHandlesRef.current = nextAnimHandles;
@@ -1843,6 +2722,8 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         simTimeHoursRef,
         requestRender,
         rebuildScene,
+        applyRealismLook,
+        exportPng,
         setSimTimePreset,
         updateInteriorLights,
         flyTo,
@@ -1915,6 +2796,35 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointer, camera);
+
+        // Snag Pin Drop Mode intercepts clicks to place numbered 3D pins
+        if (propsRef.current.snagPinMode && propsRef.current.onDropSnagPin) {
+          const pinHits = raycaster.intersectObjects(buildingGroup.children, true);
+          if (pinHits.length > 0) {
+            const pt = pinHits[0].point;
+            const estFloor = Math.max(
+              0,
+              Math.min(
+                propsRef.current.project.spec.floorsCount - 1,
+                Math.floor((pt.y - 0.4) / Math.max(2.6, propsRef.current.project.spec.floorHeightM))
+              )
+            );
+            propsRef.current.onDropSnagPin(
+              [Number(pt.x.toFixed(2)), Number(Math.max(0.05, pt.y).toFixed(2)), Number(pt.z.toFixed(2))],
+              estFloor
+            );
+            return;
+          }
+          const gPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+          const gHit = new THREE.Vector3();
+          if (raycaster.ray.intersectPlane(gPlane, gHit)) {
+            propsRef.current.onDropSnagPin(
+              [Number(gHit.x.toFixed(2)), 0.1, Number(gHit.z.toFixed(2))],
+              0
+            );
+            return;
+          }
+        }
 
         // Check live 3D workers & visiting engineers first
         const workerHits = raycaster.intersectObjects(simSiteGroup.children, true);
@@ -2089,6 +2999,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         window.removeEventListener('pointerup', onPointerUp);
         transformControls.dispose();
         controls.dispose();
+        showcaseTextures.dispose();
         renderer.dispose();
       };
     }, []);
@@ -2120,7 +3031,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       const eng = engineRef.current;
       if (!eng) return;
       eng.controls.enabled = !props.walkMode;
-      eng.camera.fov = props.walkMode ? 64 : 48;
+      eng.camera.fov = props.walkMode ? 64 : focalLengthMmToFovDeg(realismRef.current.lensMm);
       eng.camera.updateProjectionMatrix();
 
       if (props.walkMode) {
@@ -2142,6 +3053,15 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       }
     }, [props.walkMode]);
 
+    const prevWalkModeRef = useRef<boolean>(props.walkMode);
+    useEffect(() => {
+      const wasWalking = prevWalkModeRef.current;
+      prevWalkModeRef.current = props.walkMode;
+      if (!props.walkMode || !wasWalking) return;
+      setAutoTour(false);
+      goToWaypoint(0, true);
+    }, [activeWalkFocus, props.walkMode]);
+
     // Synchronize scene whenever BIM project or view filters change
     useEffect(() => {
       engineRef.current?.rebuildScene();
@@ -2159,9 +3079,37 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
       props.showClashes,
       props.clashes,
       props.walkMode,
+      props.disciplineView,
+      props.walkFocus,
       props.lightingMode,
+      props.rebarXray,
+      props.loadHeatmap,
+      props.explodePct,
+      props.sectionX,
+      props.sectionZ,
+      props.pbrFinish,
+      props.solarStudyOn,
+      props.solarSeason,
+      props.solarLatitude,
+      props.solarOverlayOn,
+      props.highlightedElementIds,
+      props.snagPins,
+      props.placedModels,
       deviceState,
+      realism,
     ]);
+
+    const solarLayout = useMemo(
+      () =>
+        props.solarOverlayOn
+          ? computeSolarOverlayLayout(props.project, props.solarLatitude ?? 13.08)
+          : null,
+      [props.solarOverlayOn, props.project, props.solarLatitude]
+    );
+
+    useEffect(() => {
+      engineRef.current?.applyRealismLook();
+    }, [realism]);
 
     const currentRoomLabel = useMemo(() => {
       if (!props.walkMode) return '';
@@ -2227,14 +3175,14 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
         {!props.walkMode && (props.simProgress < 100 || props.simPlaying) && (
           <div
             data-testid="site-sim-hud"
-            className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none"
+            className="absolute top-2 left-2 right-2 z-20 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-1.5 pointer-events-none"
           >
-            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-900/95 text-white px-2.5 py-1.5 rounded-md border border-slate-700 text-xs">
+            <div className="pointer-events-auto flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto max-w-full bg-slate-900/95 text-white px-2 py-1 rounded-md border border-slate-700 text-[11px] sm:text-xs shadow-md">
               {props.onToggleSimPlay && (
                 <button
                   type="button"
                   onClick={props.onToggleSimPlay}
-                  className="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded"
+                  className="px-2 py-0.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded whitespace-nowrap shrink-0"
                 >
                   {props.simPlaying ? 'Pause' : 'Play'}
                 </button>
@@ -2244,7 +3192,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                   type="button"
                   onClick={props.onToggleSimLoop}
                   aria-pressed={Boolean(props.simLoop)}
-                  className={`px-2 py-0.5 text-[11px] font-semibold rounded border ${
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded border whitespace-nowrap shrink-0 ${
                     props.simLoop
                       ? 'bg-emerald-600 border-emerald-400 text-white'
                       : 'bg-slate-800 border-slate-600 text-slate-300 hover:bg-slate-700'
@@ -2254,7 +3202,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                 </button>
               )}
               {props.onChangeSimProgress && (
-                <div className="flex items-center gap-0.5">
+                <div className="flex items-center gap-0.5 shrink-0">
                   <button
                     type="button"
                     aria-label="Previous simulation milestone"
@@ -2267,7 +3215,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                         )
                       )
                     }
-                    className="px-1.5 py-0.5 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700"
+                    className="px-1.5 py-0.5 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700 whitespace-nowrap"
                   >
                     ◀ Prev
                   </button>
@@ -2283,13 +3231,13 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                         )
                       )
                     }
-                    className="px-1.5 py-0.5 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700"
+                    className="px-1.5 py-0.5 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 rounded border border-slate-700 whitespace-nowrap"
                   >
                     Next ▶
                   </button>
                 </div>
               )}
-              <div className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded">
+              <div className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded shrink-0">
                 {([1, 2, 5] as SimSpeed[]).map((spd) => (
                   <button
                     key={spd}
@@ -2305,26 +3253,30 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                   </button>
                 ))}
               </div>
-              <span className="font-mono font-semibold text-sky-300">
+              <span className="font-mono font-semibold text-sky-300 whitespace-nowrap shrink-0">
                 Day {simHud.day}/{simHud.totalDays}
               </span>
-              <span className="font-mono text-slate-300">{simHud.timeText}</span>
+              <span className="hidden sm:inline font-mono text-slate-300 whitespace-nowrap shrink-0">
+                {simHud.timeText}
+              </span>
               {simHud.subPhase && (
                 <span
                   data-testid="hud-slab-subphase"
-                  className={`px-1.5 py-0.5 rounded text-[11px] font-semibold border ${
+                  className={`px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
                     simHud.subPhase === 'shuttering'
                       ? 'bg-amber-600/30 border-amber-400/50 text-amber-200'
                       : simHud.subPhase === 'pouring'
                         ? 'bg-orange-600/35 border-orange-400/50 text-orange-200'
-                        : 'bg-cyan-600/35 border-cyan-400/50 text-cyan-200'
+                        : simHud.subPhase === 'curing'
+                          ? 'bg-cyan-600/35 border-cyan-400/50 text-cyan-200'
+                          : 'bg-teal-600/35 border-teal-400/50 text-teal-200'
                   }`}
                 >
                   {simHud.subPhaseLabel}
                 </span>
               )}
               <span
-                className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${
+                className={`px-1.5 py-0.5 rounded text-[10px] sm:text-[11px] font-medium whitespace-nowrap shrink-0 ${
                   simHud.isLunchBreak
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-500/40'
                     : simHud.isWaterBreak
@@ -2334,10 +3286,10 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
               >
                 {simHud.phase}
               </span>
-              <span className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 text-[11px]">
+              <span className="hidden md:inline px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 text-[11px] whitespace-nowrap shrink-0">
                 {simHud.weather}
               </span>
-              <span className="hidden sm:inline text-slate-300 text-[11px]">
+              <span className="hidden lg:inline text-slate-300 text-[11px]">
                 S{simHud.activeStage}: {simHud.stageName}
                 {simHud.activeBuildingsCount > 1 ? ` · ${simHud.activeBuildingsCount} Bldgs Concurrent` : ''} ·{' '}
                 <strong className="text-white">{simHud.crewCount} Workers</strong> +{' '}
@@ -2346,25 +3298,25 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
               </span>
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1 bg-slate-900/95 text-white p-1 rounded-md border border-slate-700 text-[11px]">
+            <div className="pointer-events-auto hidden sm:flex items-center gap-1 bg-slate-900/95 text-white p-1 rounded-md border border-slate-700 text-[11px]">
               <button
                 type="button"
                 onClick={() => engineRef.current?.setSimTimePreset(8.5)}
-                className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded"
+                className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded whitespace-nowrap"
               >
                 Work Shift
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.setSimTimePreset(10.45)}
-                className="px-2 py-0.5 bg-sky-900/80 hover:bg-sky-800 text-sky-200 rounded"
+                className="px-2 py-0.5 bg-sky-900/80 hover:bg-sky-800 text-sky-200 rounded whitespace-nowrap"
               >
                 Water Break
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.setSimTimePreset(13.35)}
-                className="px-2 py-0.5 bg-amber-900/80 hover:bg-amber-800 text-amber-200 rounded"
+                className="px-2 py-0.5 bg-amber-900/80 hover:bg-amber-800 text-amber-200 rounded whitespace-nowrap"
               >
                 Lunch Break
               </button>
@@ -2372,11 +3324,121 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           </div>
         )}
 
+        {/* Isolated Discipline View Banner in Orbit Mode */}
+        {!props.walkMode && (props.disciplineView ?? 'all') !== 'all' && (
+          <div
+            data-testid="discipline-isolation-banner"
+            className={`absolute left-2.5 z-20 flex flex-wrap items-center gap-1.5 bg-slate-950/92 text-white px-2.5 py-1.5 rounded-lg border border-sky-400/50 shadow-lg text-xs ${
+              props.simProgress < 100 || props.simPlaying ? 'top-12 sm:top-14' : 'top-2.5'
+            }`}
+          >
+            <span className="font-semibold text-sky-300 uppercase tracking-wide text-[10.5px]">
+              {props.disciplineView === 'plumbing'
+                ? 'Plumbing Isolated View'
+                : props.disciplineView === 'electrical'
+                  ? 'Electrical Isolated View'
+                  : 'Mechanical Isolated View'}
+            </span>
+            {props.onStartWalkFocus && (
+              <button
+                type="button"
+                data-testid="banner-walk-discipline-btn"
+                onClick={() => props.onStartWalkFocus?.(props.disciplineView as WalkTourFocus)}
+                className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold"
+              >
+                Walk {props.disciplineView === 'plumbing' ? 'Plumbing' : props.disciplineView === 'electrical' ? 'Electrical' : 'Mechanical'}
+              </button>
+            )}
+            {props.onChangeDisciplineView && (
+              <button
+                type="button"
+                data-testid="banner-reset-all-view-btn"
+                onClick={() => props.onChangeDisciplineView?.('all')}
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]"
+              >
+                Show All 3D
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Rooftop Solar Panel Overlay KPI Badge (compact horizontal grid on mobile, card on desktop) */}
+        {!props.walkMode && props.solarOverlayOn && solarLayout && !realismOpen && !proToolsOpen && !switchboardOpen && !exportMenuOpen && (
+          <div
+            data-testid="solar-overlay-kpi-card"
+            className={`absolute left-2 right-2 sm:left-auto sm:right-2 z-20 sm:w-64 bg-slate-950/92 text-white border border-amber-400/50 rounded-lg px-2 py-1.5 sm:p-2.5 shadow-xl text-xs space-y-1 sm:space-y-1.5 ${
+              props.simProgress < 100 || props.simPlaying ? 'top-12 sm:top-14' : 'top-2 sm:top-2.5'
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-0.5 sm:pb-1">
+              <div className="font-bold text-amber-300 text-[10px] sm:text-[11px] uppercase tracking-wide flex items-center gap-1.5">
+                <span>Solar PV Roof Array</span>
+                {props.simProgress < 85 && (
+                  <span className="text-[9px] font-normal normal-case text-amber-200/80 hidden sm:inline">
+                    · mounts ≥85%
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Turn off solar panel overlay"
+                onClick={() => props.onToggleSolarOverlay?.()}
+                className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[9.5px] sm:text-[10px] text-slate-300"
+              >
+                Hide
+              </button>
+            </div>
+            {solarLayout.panelCount > 0 ? (
+              <div className="grid grid-cols-3 sm:grid-cols-2 gap-x-2 gap-y-0.5 sm:gap-y-1 text-[9.5px] sm:text-[10.5px]">
+                <div>
+                  <span className="text-slate-400 block leading-tight">Panels (540W)</span>
+                  <span className="font-mono font-bold text-white">{solarLayout.panelCount} pcs</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block leading-tight">Capacity</span>
+                  <span className="font-mono font-bold text-amber-300">{solarLayout.capacityKw} kWp</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block leading-tight">Savings / Yr</span>
+                  <span className="font-mono font-bold text-emerald-300">
+                    ₹{solarLayout.annualSavingsInr.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block leading-tight">Daily / Yr</span>
+                  <span className="font-mono font-semibold text-sky-300">
+                    {solarLayout.dailyGenKwh}/{solarLayout.annualGenKwh.toLocaleString()}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block leading-tight">CO₂ Offset</span>
+                  <span className="font-mono text-emerald-200">{solarLayout.co2OffsetTonsPerYear} t/yr</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block leading-tight">Tilt · Payback</span>
+                  <span className="font-mono text-slate-200">
+                    {solarLayout.tiltDeg}° · {solarLayout.paybackYears}y
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="text-[10.5px] text-slate-300">
+                No unobstructed roof slab area available on this model for PV array placement.
+              </div>
+            )}
+            {props.simProgress < 85 && (
+              <div className="sm:hidden text-[9px] text-amber-200/90 leading-tight">
+                3D array mounts automatically at Stage 8 (≥85% progress).
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Interactive Clicked Labour / Visiting Engineer Card */}
         {selectedWorker && (
           <div
             data-testid="selected-worker-card"
-            className="absolute bottom-3 left-3 z-20 w-72 sm:w-80 bg-slate-900/95 text-white border border-slate-700 rounded-lg p-3 shadow-lg text-xs space-y-2"
+            className="absolute bottom-14 left-2 right-2 sm:right-auto sm:left-3 z-30 sm:w-80 bg-slate-900/95 text-white border border-slate-700 rounded-lg p-3 shadow-xl text-xs space-y-2"
           >
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -2483,14 +3545,35 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
 
         {props.walkMode && !vrHudHidden && (
           <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
-            <div className="pointer-events-auto flex items-center gap-1.5 bg-slate-900/95 text-white px-2.5 py-1 rounded-md border border-slate-700 text-xs max-w-[240px] sm:max-w-[280px] shrink-0">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 bg-slate-900/95 text-white px-2.5 py-1 rounded-md border border-slate-700 text-xs max-w-full shrink-0">
               <span className="hidden xl:inline font-semibold text-sky-400 whitespace-nowrap">
                 VR
               </span>
               <span className="hidden xl:inline text-slate-500">|</span>
-              <span className="font-medium text-emerald-300 truncate">
-                {currentRoomLabel}
+              <span className="font-medium text-emerald-300 truncate max-w-[160px] sm:max-w-[220px]">
+                {activeWalkFocus !== 'rooms'
+                  ? `${activeWalkFocus.charAt(0).toUpperCase() + activeWalkFocus.slice(1)}: ${roomWaypoints[activeWaypointIdx]?.label ?? currentRoomLabel}`
+                  : currentRoomLabel}
               </span>
+              {props.onChangeWalkFocus && (
+                <div className="flex items-center gap-0.5 bg-slate-800 p-0.5 rounded border border-slate-700">
+                  {(['rooms', 'plumbing', 'electrical', 'mechanical'] as WalkTourFocus[]).map((focusKey) => (
+                    <button
+                      key={focusKey}
+                      type="button"
+                      data-testid={`vr-walk-focus-${focusKey}`}
+                      onClick={() => props.onChangeWalkFocus?.(focusKey)}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold capitalize whitespace-nowrap ${
+                        activeWalkFocus === focusKey
+                          ? 'bg-blue-600 text-white'
+                          : 'text-slate-300 hover:bg-slate-700'
+                      }`}
+                    >
+                      {focusKey}
+                    </button>
+                  ))}
+                </div>
+              )}
               <span className="hidden 2xl:inline font-mono text-[11px] text-slate-400 shrink-0">
                 ({walkCoords.x}m, {walkCoords.z}m)
               </span>
@@ -2768,55 +3851,61 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
             </div>
 
             {/* Desktop Movement Buttons */}
-            <div className="pointer-events-auto hidden md:flex items-center gap-1.5 bg-slate-900/95 text-white p-2 rounded-lg border border-slate-700">
+            <div className="pointer-events-auto hidden md:flex items-center gap-1 bg-slate-900/95 text-white p-1.5 rounded-lg border border-slate-700 shrink-0">
               <button
                 type="button"
                 onClick={() => engineRef.current?.stepWalk(0.85, 0)}
-                className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded"
+                className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded"
               >
                 Fwd
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.stepWalk(-0.85, 0)}
-                className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded"
+                className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded"
               >
                 Back
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.stepWalk(0, -0.75)}
-                className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded"
+                className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded"
               >
                 Left
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.stepWalk(0, 0.75)}
-                className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded"
+                className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded"
               >
                 Right
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.stepWalk(0, 0, 0.28)}
-                className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded"
+                className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded"
               >
-                Turn L
+                L
               </button>
               <button
                 type="button"
                 onClick={() => engineRef.current?.stepWalk(0, 0, -0.28)}
-                className="px-2.5 py-1 text-xs bg-slate-800 hover:bg-slate-700 rounded"
+                className="px-2 py-1 text-[11px] bg-slate-800 hover:bg-slate-700 rounded"
               >
-                Turn R
+                R
               </button>
             </div>
 
             {/* Desktop Guided Tour Controls */}
-            <div className="pointer-events-auto hidden md:flex items-center gap-1.5 bg-slate-900/95 text-white p-2 rounded-lg border border-slate-700 text-xs">
-              <label htmlFor="vr-room-select" className="text-[11px] text-slate-300 font-medium">
-                Room Tour:
+            <div className="pointer-events-auto hidden md:flex items-center gap-1.5 bg-slate-900/95 text-white p-1.5 rounded-lg border border-slate-700 text-[11px] min-w-0 ml-auto">
+              <label htmlFor="vr-room-select" className="text-[10px] text-slate-300 font-medium whitespace-nowrap shrink-0">
+                {activeWalkFocus === 'plumbing'
+                  ? 'Plumbing Walk:'
+                  : activeWalkFocus === 'electrical'
+                    ? 'Electrical Walk:'
+                    : activeWalkFocus === 'mechanical'
+                      ? 'Mechanical Walk:'
+                      : 'Room Tour:'}
               </label>
               <select
                 id="vr-room-select"
@@ -2825,7 +3914,7 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                   setAutoTour(false);
                   goToWaypoint(Number(e.target.value), true);
                 }}
-                className="bg-slate-800 text-white border border-slate-600 rounded px-2 py-1 text-xs"
+                className="bg-slate-800 text-white border border-slate-600 rounded px-1.5 py-1 text-[11px] max-w-[240px] min-w-0"
               >
                 {roomWaypoints.map((wp, idx) => (
                   <option key={wp.id} value={idx}>
@@ -2839,20 +3928,20 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
                   setAutoTour(false);
                   goToWaypoint(activeWaypointIdx + 1, true);
                 }}
-                className="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded"
+                className="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded whitespace-nowrap shrink-0"
               >
-                Next Room
+                Next
               </button>
               <button
                 type="button"
                 onClick={() => setAutoTour((v) => !v)}
-                className={`px-2.5 py-1 font-medium rounded ${
+                className={`px-2 py-1 font-medium rounded whitespace-nowrap shrink-0 ${
                   autoTour
                     ? 'bg-emerald-600 text-white'
                     : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
                 }`}
               >
-                {autoTour ? 'Auto Tour: ON' : 'Auto Tour'}
+                {autoTour ? 'Tour: ON' : 'Auto Tour'}
               </button>
             </div>
           </div>
@@ -2868,38 +3957,712 @@ export const Viewport3D = React.forwardRef<Viewport3DHandle, Viewport3DProps>(
           </div>
         )}
 
-        {/* Orbit Mode Switchboard Trigger & Package Tier Badge */}
+        {/* Orbit Mode Unified Bottom Toolbar (Realism, Solar, SketchUp, Exports, Library, Switchboard) */}
         {!props.walkMode && (
-          <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1.5">
-            {supportsPackageTiers(props.project.spec.buildingType) && (
-              <span
-                data-testid="viewport-package-badge"
-                className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-md bg-slate-900/90 text-slate-200 border border-slate-700 text-[11px] font-medium"
+          <div className="absolute top-1.5 bottom-2 left-2 right-2 z-20 flex flex-col justify-end items-start gap-2 pointer-events-none">
+            {realismOpen && (
+              <div
+                data-testid="realism-studio-panel"
+                className="pointer-events-auto w-full sm:w-[276px] max-h-[calc(100%-2.75rem)] overflow-y-auto bg-slate-950/95 text-white border border-slate-700 rounded-lg p-2.5 shadow-2xl text-xs space-y-2 z-40"
               >
-                Int: {props.project.spec.interiorTier ?? 'Normal'} · Ext:{' '}
-                {props.project.spec.exteriorTier ?? 'Normal'}
-              </span>
+                <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                  <div>
+                    <div className="font-semibold text-[13px] text-white">3D Realism Studio</div>
+                    <div className="text-[10px] text-slate-400">
+                      Sky · Solar Shadows · Lens · Massing
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close realism studio"
+                    onClick={() => setRealismOpen(false)}
+                    className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px]"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {/* Lighting Mood Presets */}
+                <div className="space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                    Lighting Mood
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {LIGHTING_PRESETS.map((p) => {
+                      const active = realism.preset === p.id;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          data-testid={`realism-preset-${p.id}`}
+                          onClick={() => {
+                            const defs = getPresetDefaults(p.id);
+                            setRealism((prev) => ({ ...prev, ...defs }));
+                          }}
+                          className={`py-1 rounded text-[10px] font-semibold border transition-colors ${
+                            active
+                              ? 'bg-sky-500 border-sky-400 text-slate-950'
+                              : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Sun Time & Azimuth */}
+                <div className="space-y-1.5">
+                  <label className="block">
+                    <div className="flex justify-between text-[11px] text-slate-300 mb-0.5">
+                      <span>Sun Time</span>
+                      <span className="font-mono text-sky-300">{formatHour12(realism.sunHour)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={6}
+                      max={19}
+                      step={0.1}
+                      value={Math.min(19, Math.max(6, realism.sunHour))}
+                      onChange={(e) => {
+                        const h = Number(e.target.value);
+                        setRealism((prev) => ({
+                          ...prev,
+                          sunHour: h,
+                          preset: h >= 16.5 || h <= 7.2 ? 'golden' : prev.preset === 'night' ? 'noon' : prev.preset,
+                        }));
+                      }}
+                      className="w-full accent-sky-400"
+                    />
+                  </label>
+                  <label className="block">
+                    <div className="flex justify-between text-[11px] text-slate-300 mb-0.5">
+                      <span>Sun Direction</span>
+                      <span className="font-mono text-sky-300">{Math.round(realism.sunAzimuthDeg)}°</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={355}
+                      step={5}
+                      value={realism.sunAzimuthDeg}
+                      onChange={(e) =>
+                        setRealism((prev) => ({ ...prev, sunAzimuthDeg: Number(e.target.value) }))
+                      }
+                      className="w-full accent-amber-400"
+                    />
+                  </label>
+                  <label className="block">
+                    <div className="flex justify-between text-[11px] text-slate-300 mb-0.5">
+                      <span>Exposure</span>
+                      <span className="font-mono text-sky-300">{realism.exposure.toFixed(2)}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.7}
+                      max={1.48}
+                      step={0.02}
+                      value={realism.exposure}
+                      onChange={(e) =>
+                        setRealism((prev) => ({ ...prev, exposure: Number(e.target.value) }))
+                      }
+                      className="w-full accent-emerald-400"
+                    />
+                  </label>
+                </div>
+
+                {/* Material Style + Camera Lens */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
+                      Render Style
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {(
+                        [
+                          { id: 'pbr', label: 'Real PBR' },
+                          { id: 'sketchup', label: 'SketchUp' },
+                          { id: 'sketchup_mono', label: 'SKP Mono' },
+                          { id: 'clay', label: 'Clay' },
+                        ] as const
+                      ).map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          data-testid={`realism-style-${st.id}`}
+                          onClick={() => setRealism((prev) => ({ ...prev, renderStyle: st.id }))}
+                          className={`py-1 rounded text-[10px] font-semibold border ${
+                            realism.renderStyle === st.id
+                              ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                              : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                          }`}
+                        >
+                          {st.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
+                      Camera Lens
+                    </div>
+                    <div className="grid grid-cols-4 gap-0.5">
+                      {LENS_PRESETS.map((lp) => (
+                        <button
+                          key={lp.mm}
+                          type="button"
+                          onClick={() =>
+                            setRealism((prev) => ({ ...prev, lensMm: lp.mm as LensPresetMm }))
+                          }
+                          className={`py-1 rounded text-[9px] font-semibold border ${
+                            realism.lensMm === lp.mm
+                              ? 'bg-indigo-500 border-indigo-400 text-white'
+                              : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                          }`}
+                        >
+                          {lp.mm}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Environment Toggles + HD Render Snapshot */}
+                <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setRealism((prev) => ({ ...prev, showContext: !prev.showContext }))}
+                    className={`flex-1 py-1 rounded text-[10px] font-medium border ${
+                      realism.showContext
+                        ? 'bg-slate-800 border-sky-500/60 text-sky-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {realism.showContext ? 'Site: On' : 'Site: Off'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRealism((prev) => ({ ...prev, showContactAo: !prev.showContactAo }))}
+                    className={`flex-1 py-1 rounded text-[10px] font-medium border ${
+                      realism.showContactAo
+                        ? 'bg-slate-800 border-sky-500/60 text-sky-200'
+                        : 'bg-slate-900 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    {realism.showContactAo ? 'AO: On' : 'AO: Off'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="save-hd-render-btn"
+                    onClick={() => engineRef.current?.exportPng()}
+                    className="flex-1 py-1 rounded text-[10px] font-bold bg-sky-500 hover:bg-sky-400 text-slate-950"
+                  >
+                    Save PNG
+                  </button>
+                </div>
+              </div>
             )}
-            <button
-              type="button"
-              data-testid="switchboard-toggle-btn"
-              onClick={() => setSwitchboardOpen((v) => !v)}
-              className={`px-3 py-1.5 rounded-md border text-xs font-semibold shadow-md transition-colors ${
-                switchboardOpen
-                  ? 'bg-amber-500 text-slate-950 border-amber-400'
-                  : 'bg-slate-900/95 hover:bg-slate-800 text-white border-slate-700'
-              }`}
-            >
-              {switchboardOpen ? 'Close Switchboard' : 'Switchboard & Appliances'}
-            </button>
+
+            {/* Hoisted Export Popover (never clipped by mobile horizontal scroll) */}
+            {exportMenuOpen && (
+              <div
+                data-testid="export-pro-popover"
+                className="pointer-events-auto w-full sm:w-56 max-h-[calc(100%-2.75rem)] overflow-y-auto bg-slate-950/95 border border-slate-700 rounded-lg shadow-2xl p-2 flex flex-col gap-1 z-40"
+              >
+                <div className="flex items-center justify-between px-1.5 pb-1 border-b border-slate-800">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                    Pro 3D &amp; SketchUp Exports
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setExportMenuOpen(false)}
+                    className="text-[10px] text-slate-400 hover:text-white px-1"
+                  >
+                    Close
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  data-testid="export-btn-dae"
+                  onClick={() => {
+                    exportSketchUpCollada(engineRef.current!.buildingGroup, props.project.spec.projectName);
+                    setDeviceNotice('Exported SketchUp COLLADA (.dae)');
+                    setExportMenuOpen(false);
+                  }}
+                  className="text-left px-2 py-1.5 rounded text-xs text-white hover:bg-sky-600/30 border border-transparent hover:border-sky-500/40"
+                >
+                  SketchUp COLLADA (.dae)
+                </button>
+                <button
+                  type="button"
+                  data-testid="export-btn-obj"
+                  onClick={() => {
+                    exportWavefrontObjMtl(engineRef.current!.buildingGroup, props.project.spec.projectName);
+                    setDeviceNotice('Exported Wavefront (.obj + .mtl)');
+                    setExportMenuOpen(false);
+                  }}
+                  className="text-left px-2 py-1.5 rounded text-xs text-white hover:bg-sky-600/30 border border-transparent hover:border-sky-500/40"
+                >
+                  Wavefront (.obj + .mtl)
+                </button>
+                <button
+                  type="button"
+                  data-testid="export-btn-glb"
+                  onClick={() => {
+                    const exporter = new GLTFExporter();
+                    exporter.parse(
+                      engineRef.current!.buildingGroup,
+                      (result) => {
+                        const blob =
+                          result instanceof ArrayBuffer
+                            ? new Blob([result], { type: 'model/gltf-binary' })
+                            : new Blob([JSON.stringify(result)], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${props.project.spec.projectName.replace(/\s+/g, '_')}.glb`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        setDeviceNotice('Exported 3D GLB (.glb)');
+                      },
+                      () => setDeviceNotice('GLB export failed'),
+                      { binary: true }
+                    );
+                    setExportMenuOpen(false);
+                  }}
+                  className="text-left px-2 py-1.5 rounded text-xs text-white hover:bg-sky-600/30 border border-transparent hover:border-sky-500/40"
+                >
+                  GLTF / Binary (.glb)
+                </button>
+                <button
+                  type="button"
+                  data-testid="export-btn-stl"
+                  onClick={() => {
+                    exportStlModel(engineRef.current!.buildingGroup, props.project.spec.projectName);
+                    setDeviceNotice('Exported 3D Print (.stl)');
+                    setExportMenuOpen(false);
+                  }}
+                  className="text-left px-2 py-1.5 rounded text-xs text-white hover:bg-sky-600/30 border border-transparent hover:border-sky-500/40"
+                >
+                  3D Print Mesh (.stl)
+                </button>
+                <button
+                  type="button"
+                  data-testid="export-btn-png"
+                  onClick={() => {
+                    engineRef.current?.exportPng();
+                    setExportMenuOpen(false);
+                  }}
+                  className="text-left px-2 py-1.5 rounded text-xs text-amber-200 hover:bg-amber-500/20 border border-transparent hover:border-amber-400/40"
+                >
+                  HD Render Snapshot (.png)
+                </button>
+              </div>
+            )}
+
+            <div className="w-full flex flex-nowrap md:flex-wrap items-center justify-between gap-1.5 overflow-x-auto pb-0.5 pointer-events-auto">
+              <div className="flex flex-nowrap md:flex-wrap items-center gap-1 shrink-0">
+              <button
+                type="button"
+                data-testid="realism-studio-toggle-btn"
+                onClick={() => {
+                  setRealismOpen((v) => !v);
+                  setProToolsOpen(false);
+                  setExportMenuOpen(false);
+                  setSwitchboardOpen(false);
+                }}
+                className={`px-2 py-1 rounded-md border text-[11px] font-semibold shadow-md transition-colors whitespace-nowrap shrink-0 ${
+                  realismOpen
+                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    : 'bg-slate-900/95 hover:bg-slate-800 text-white border-slate-700'
+                }`}
+              >
+                {realismOpen ? 'Close Realism' : 'Realism'}
+              </button>
+              <button
+                type="button"
+                data-testid="pro-tools-toggle-btn"
+                onClick={() => {
+                  setProToolsOpen((v) => !v);
+                  setRealismOpen(false);
+                  setExportMenuOpen(false);
+                  setSwitchboardOpen(false);
+                }}
+                className={`px-2 py-1 rounded-md border text-[11px] font-semibold shadow-md transition-colors whitespace-nowrap shrink-0 ${
+                  proToolsOpen ||
+                  props.rebarXray ||
+                  props.loadHeatmap ||
+                  (props.explodePct ?? 0) > 0 ||
+                  props.solarStudyOn
+                    ? 'bg-indigo-600 text-white border-indigo-400'
+                    : 'bg-slate-900/95 hover:bg-slate-800 text-white border-slate-700'
+                }`}
+              >
+                {proToolsOpen ? 'Close Pro' : 'Pro Tools'}
+              </button>
+              {props.onToggleSolarOverlay && (
+                <button
+                  type="button"
+                  data-testid="solar-overlay-toggle-btn"
+                  aria-pressed={Boolean(props.solarOverlayOn)}
+                  onClick={() => {
+                    props.onToggleSolarOverlay?.();
+                  }}
+                  className={`px-2 py-1 rounded-md border text-[11px] font-semibold shadow-md transition-colors whitespace-nowrap shrink-0 ${
+                    props.solarOverlayOn
+                      ? 'bg-amber-400 text-slate-950 border-amber-200'
+                      : 'bg-slate-900/95 hover:bg-slate-800 text-amber-200 border-slate-700'
+                  }`}
+                >
+                  {props.solarOverlayOn ? 'Solar: ON' : 'Solar Panels'}
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="quick-sketchup-style-btn"
+                onClick={() =>
+                  setRealism((prev) => ({
+                    ...prev,
+                    renderStyle: prev.renderStyle === 'sketchup' ? 'pbr' : 'sketchup',
+                  }))
+                }
+                className={`px-2 py-1 rounded-md border text-[11px] font-semibold shadow-md transition-colors whitespace-nowrap shrink-0 ${
+                  realism.renderStyle === 'sketchup' || realism.renderStyle === 'sketchup_mono'
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : 'bg-slate-900/95 hover:bg-slate-800 text-white border-slate-700'
+                }`}
+              >
+                {realism.renderStyle === 'sketchup' ? 'SketchUp: ON' : 'SketchUp Look'}
+              </button>
+              <button
+                type="button"
+                data-testid="quick-export-menu-btn"
+                onClick={() => {
+                  setExportMenuOpen((v) => !v);
+                  setRealismOpen(false);
+                  setProToolsOpen(false);
+                  setSwitchboardOpen(false);
+                }}
+                className={`px-2 py-1 rounded-md border text-[11px] font-semibold shadow-md transition-colors whitespace-nowrap shrink-0 ${
+                  exportMenuOpen
+                    ? 'bg-sky-500 text-slate-950 border-sky-300'
+                    : 'bg-slate-900/95 hover:bg-slate-800 text-white border-slate-700'
+                }`}
+              >
+                Export 3D
+              </button>
+              <button
+                type="button"
+                data-testid="toolbar-model-library-btn"
+                onClick={() => props.onOpenModelLibrary?.()}
+                className="px-2 py-1 rounded-md border text-[11px] font-semibold shadow-md transition-colors bg-emerald-700/95 hover:bg-emerald-600 text-white border-emerald-400 whitespace-nowrap shrink-0"
+              >
+                Library (30)
+              </button>
+              {props.snagPinMode && (
+                <button
+                  type="button"
+                  onClick={() => props.onToggleSnagPinMode?.()}
+                  className="px-2 py-1 rounded-md bg-red-600 text-white border border-red-400 text-[11px] font-semibold shadow-md whitespace-nowrap shrink-0"
+                >
+                  Pin Mode · Exit
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="quick-mood-btn"
+                onClick={() => {
+                  const idx = LIGHTING_PRESETS.findIndex((p) => p.id === realism.preset);
+                  const next = LIGHTING_PRESETS[(idx + 1) % LIGHTING_PRESETS.length];
+                  const defs = getPresetDefaults(next.id);
+                  setRealism((prev) => ({ ...prev, ...defs }));
+                }}
+                className="hidden sm:inline-flex items-center px-2 py-1 rounded-md bg-slate-900/90 hover:bg-slate-800 text-sky-200 border border-slate-700 text-[11px] font-medium whitespace-nowrap shrink-0"
+                title="Cycle lighting mood"
+              >
+                {LIGHTING_PRESETS.find((p) => p.id === realism.preset)?.label ?? 'Noon'} ·{' '}
+                {realism.renderStyle === 'clay'
+                  ? 'Clay'
+                  : realism.renderStyle === 'sketchup'
+                    ? 'SKP'
+                    : realism.renderStyle === 'sketchup_mono'
+                      ? 'SKP Mono'
+                      : 'PBR'}
+              </button>
+              </div>
+              <div className="flex items-center gap-1 ml-auto shrink-0">
+                {supportsPackageTiers(props.project.spec.buildingType) && (
+                  <span
+                    data-testid="viewport-package-badge"
+                    className="hidden 2xl:inline-flex items-center px-2 py-1 rounded-md bg-slate-900/90 text-slate-200 border border-slate-700 text-[10px] font-medium whitespace-nowrap"
+                  >
+                    Int: {props.project.spec.interiorTier ?? 'Normal'} · Ext:{' '}
+                    {props.project.spec.exteriorTier ?? 'Normal'}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  data-testid="switchboard-toggle-btn"
+                  onClick={() => {
+                    setSwitchboardOpen((v) => !v);
+                    setRealismOpen(false);
+                    setProToolsOpen(false);
+                    setExportMenuOpen(false);
+                  }}
+                  className={`px-2 py-1 rounded-md border text-[11px] font-semibold shadow-md transition-colors whitespace-nowrap shrink-0 ${
+                    switchboardOpen
+                      ? 'bg-amber-500 text-slate-950 border-amber-400'
+                      : 'bg-slate-900/95 hover:bg-slate-800 text-white border-slate-700'
+                  }`}
+                >
+                  {switchboardOpen ? 'Close Switchboard' : 'Switchboard'}
+                </button>
+              </div>
+            </div>
+            {proToolsOpen && (
+              <div
+                data-testid="pro-tools-panel"
+                className="pointer-events-auto absolute bottom-11 left-0 right-0 sm:right-auto sm:w-[266px] max-h-[calc(100%-2.75rem)] overflow-y-auto bg-slate-950/95 text-white border border-slate-700 rounded-lg p-2.5 shadow-2xl text-xs space-y-2 z-40"
+              >
+                <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                  <div>
+                    <div className="font-semibold text-[12px] text-white">3D Pro Engineering</div>
+                    <div className="text-[9.5px] text-slate-400 whitespace-nowrap">
+                      Rebar · Load · Cuts · Sun · Finishes
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setProToolsOpen(false)}
+                    className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded text-[11px]"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                {/* Structural X-Ray & Load Map toggles */}
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="toggle-rebar-xray-btn"
+                    onClick={() => props.onToggleRebarXray?.()}
+                    className={`py-1.5 px-2 rounded text-[11px] font-semibold border ${
+                      props.rebarXray
+                        ? 'bg-red-600 border-red-400 text-white'
+                        : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    Rebar X-Ray {props.rebarXray ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="toggle-load-heatmap-btn"
+                    onClick={() => props.onToggleLoadHeatmap?.()}
+                    className={`py-1.5 px-2 rounded text-[11px] font-semibold border ${
+                      props.loadHeatmap
+                        ? 'bg-amber-500 border-amber-300 text-slate-950'
+                        : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    Load Map {props.loadHeatmap ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => props.onToggleSolarStudy?.()}
+                    className={`py-1.5 px-2 rounded text-[11px] font-semibold border ${
+                      props.solarStudyOn
+                        ? 'bg-yellow-500 border-yellow-300 text-slate-950'
+                        : 'bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
+                    Sun Path {props.solarStudyOn ? 'ON' : 'OFF'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => props.onOpenCompareModal?.()}
+                    className="py-1.5 px-2 rounded text-[11px] font-semibold border bg-indigo-600/90 border-indigo-400 text-white hover:bg-indigo-500"
+                  >
+                    Compare Opts
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="open-model-library-btn"
+                    onClick={() => {
+                      setProToolsOpen(false);
+                      props.onOpenModelLibrary?.();
+                    }}
+                    className="col-span-2 py-1.5 px-2 rounded text-[11px] font-semibold border bg-emerald-600/90 border-emerald-400 text-white hover:bg-emerald-500"
+                  >
+                    30 New 3D Models Library
+                    {props.placedModels && props.placedModels.length > 0
+                      ? ` (${props.placedModels.length} placed)`
+                      : ''}
+                  </button>
+                </div>
+
+                {props.loadHeatmap && (
+                  <div
+                    data-testid="load-heatmap-legend"
+                    className="flex items-center justify-between px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[10px]"
+                  >
+                    <span className="flex items-center gap-1 text-emerald-300">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                      Safe
+                    </span>
+                    <span className="flex items-center gap-1 text-amber-300">
+                      <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                      Mod
+                    </span>
+                    <span className="flex items-center gap-1 text-red-300">
+                      <span className="w-2 h-2 rounded-full bg-red-500 inline-block" />
+                      High
+                    </span>
+                  </div>
+                )}
+
+                {/* Exploded Vertical Floor Stack */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[10px] text-slate-300">
+                    <span>Exploded Floor Stack</span>
+                    <span className="font-mono">{props.explodePct ?? 0}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    data-testid="explode-floors-slider"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={props.explodePct ?? 0}
+                    onChange={(e) => props.onChangeExplodePct?.(Number(e.target.value))}
+                    className="w-full accent-indigo-500"
+                  />
+                </div>
+
+                {/* Section Cut X & Z Planes */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between text-[10px] text-sky-300">
+                      <span>Cut X</span>
+                      <span className="font-mono">
+                        {props.sectionX === null || props.sectionX === undefined
+                          ? 'Off'
+                          : `${props.sectionX.toFixed(1)}m`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-Math.ceil(props.project.spec.plotWidthM / 2)}
+                      max={Math.ceil(props.project.spec.plotWidthM / 2) + 2}
+                      step={0.5}
+                      value={props.sectionX ?? Math.ceil(props.project.spec.plotWidthM / 2) + 2}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        const max = Math.ceil(props.project.spec.plotWidthM / 2) + 2;
+                        props.onChangeSectionX?.(v >= max ? null : v);
+                      }}
+                      className="w-full accent-sky-400"
+                    />
+                  </div>
+                  <div className="space-y-0.5">
+                    <div className="flex justify-between text-[10px] text-violet-300">
+                      <span>Cut Z</span>
+                      <span className="font-mono">
+                        {props.sectionZ === null || props.sectionZ === undefined
+                          ? 'Off'
+                          : `${props.sectionZ.toFixed(1)}m`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-Math.ceil(props.project.spec.plotLengthM / 2)}
+                      max={Math.ceil(props.project.spec.plotLengthM / 2) + 2}
+                      step={0.5}
+                      value={props.sectionZ ?? Math.ceil(props.project.spec.plotLengthM / 2) + 2}
+                      onChange={(e) => {
+                        const v = Number(e.target.value);
+                        const max = Math.ceil(props.project.spec.plotLengthM / 2) + 2;
+                        props.onChangeSectionZ?.(v >= max ? null : v);
+                      }}
+                      className="w-full accent-violet-400"
+                    />
+                  </div>
+                </div>
+
+                {/* Sun Path Season & Latitude (visible when Sun Path ON) */}
+                {props.solarStudyOn && (() => {
+                  const st = computeSolarStudyState({
+                    latitudeDeg: props.solarLatitude ?? 13.08,
+                    season: props.solarSeason ?? 'equinox',
+                    hour: realism.sunHour,
+                  });
+                  return (
+                    <div className="space-y-1 bg-slate-900 border border-slate-700 rounded p-2">
+                      <div className="flex gap-1">
+                        {(['summer', 'equinox', 'winter'] as SolarSeason[]).map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            onClick={() => props.onChangeSolarSeason?.(s)}
+                            className={`flex-1 py-0.5 rounded text-[10px] capitalize border ${
+                              props.solarSeason === s
+                                ? 'bg-yellow-500 text-slate-950 border-yellow-300 font-semibold'
+                                : 'bg-slate-800 border-slate-700 text-slate-300'
+                            }`}
+                          >
+                            {s}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-slate-300">
+                        <span>Lat: {(props.solarLatitude ?? 13.08).toFixed(1)}°N</span>
+                        <span className="font-mono">Elev {st.elevationDeg}° · Az {st.azimuthDeg}°</span>
+                      </div>
+                      <div className="text-[9px] text-amber-200 leading-snug">{st.heatAdvisory}</div>
+                    </div>
+                  );
+                })()}
+
+                {/* PBR Material Finish Swapper */}
+                <div className="space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                    PBR Finish Swapper
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {PBR_FINISH_PRESETS.map((fp) => (
+                      <button
+                        key={fp.id}
+                        type="button"
+                        onClick={() => props.onChangePbrFinish?.(fp.id)}
+                        className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border ${
+                          (props.pbrFinish ?? 'default') === fp.id
+                            ? 'bg-sky-500/20 border-sky-400 text-white font-semibold'
+                            : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                        }`}
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-white/40 inline-block"
+                          style={{ backgroundColor: fp.swatchHex }}
+                        />
+                        {fp.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
+
+        {/* Switchboard trigger is unified inside the bottom toolbar above */}
 
         {/* Floating Interactive Building Switchboard Panel */}
         {switchboardOpen && (
           <div
             data-testid="building-switchboard-panel"
-            className={`absolute right-3 z-30 w-80 sm:w-[344px] bg-slate-950/95 text-white border border-slate-700 rounded-lg p-3 shadow-2xl text-xs space-y-2.5 ${
+            className={`absolute left-2 right-2 sm:left-auto sm:right-3 z-40 sm:w-[344px] max-h-[calc(100%-3.5rem)] overflow-y-auto bg-slate-950/95 text-white border border-slate-700 rounded-lg p-3 shadow-2xl text-xs space-y-2.5 ${
               props.walkMode ? 'bottom-16' : 'bottom-12'
             }`}
           >

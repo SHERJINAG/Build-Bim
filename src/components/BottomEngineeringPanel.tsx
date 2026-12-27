@@ -45,6 +45,22 @@ import {
   type ConcealedItemKind,
 } from '../bim/concealedInspector';
 import { floorLabel, formatInr } from '../bim/units';
+import { EliteEngineeringDrawer } from './EliteEngineeringDrawer';
+import type {
+  DesignComparisonResult,
+  DesignVariantId,
+  SnagPin,
+  SnagStatus,
+} from '../bim/eliteEngineering';
+import {
+  buildWorkWiseDprSchedule,
+  formatDprCsv,
+  getDprForSimProgress,
+  WORK_CATEGORIES,
+  type WorkCategoryId,
+} from '../bim/workDprEngine';
+import { computeSandAndMaterialEstimate } from '../bim/constructionPlan';
+import { GanttTimelineView } from './GanttTimelineView';
 
 export type BottomTab =
   | 'quantities'
@@ -55,6 +71,7 @@ export type BottomTab =
   | 'clashes'
   | 'concealed_mep'
   | 'simulation'
+  | 'elite'
   | 'ai_docs';
 
 export interface AiProposal {
@@ -93,6 +110,7 @@ interface BottomEngineeringPanelProps {
   onSimulateSampleClash: () => void;
   onFocusClash: (pt: [number, number, number]) => void;
   onAutoResolveClash: (clash: ClashIssue) => void;
+  onAutoResolveAllClashes?: () => void;
   simProgress: number;
   onChangeSimProgress: (val: number) => void;
   simPlaying: boolean;
@@ -107,6 +125,11 @@ interface BottomEngineeringPanelProps {
   onExportExcel: () => void;
   onExportPdf: () => void;
   onExportGlb: () => void;
+  onExportDae?: () => void;
+  onExportObj?: () => void;
+  onExportStl?: () => void;
+  onOpenComplianceReport?: () => void;
+  onExportCompliancePdf?: () => void;
   onApplyAiProposal: (proposal: AiProposal) => void;
   onUpdatePackageTiers?: (patch: {
     interiorTier?: DesignPackageTier;
@@ -115,6 +138,21 @@ interface BottomEngineeringPanelProps {
   mepStructureView: boolean;
   onToggleMepStructureView: (val?: boolean) => void;
   onFocusConcealedElement: (bimId: string, pos: [number, number, number]) => void;
+  highlightedElementIds?: string[];
+  onHighlightElements?: (ids: string[]) => void;
+  snagPins?: SnagPin[];
+  snagPinMode?: boolean;
+  onToggleSnagPinMode?: () => void;
+  onAddSnagPin?: (pin: Omit<SnagPin, 'id' | 'number' | 'createdAt'>) => void;
+  onUpdateSnagStatus?: (id: string, status: SnagStatus) => void;
+  onUpdateSnagPhoto?: (id: string, photoDataUrl: string) => void;
+  onDeleteSnagPin?: (id: string) => void;
+  compareVariantId?: DesignVariantId;
+  onChangeCompareVariant?: (id: DesignVariantId) => void;
+  designComparison?: DesignComparisonResult;
+  onOpenCompareModal?: () => void;
+  onOpenClientPresentation?: () => void;
+  onApplySpec?: (spec: BimProject['spec'], note: string) => void;
 }
 
 export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
@@ -133,6 +171,7 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
   onSimulateSampleClash,
   onFocusClash,
   onAutoResolveClash,
+  onAutoResolveAllClashes,
   simProgress,
   onChangeSimProgress,
   simPlaying,
@@ -147,11 +186,31 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
   onExportExcel,
   onExportPdf,
   onExportGlb,
+  onExportDae,
+  onExportObj,
+  onExportStl,
+  onOpenComplianceReport,
+  onExportCompliancePdf,
   onApplyAiProposal,
   onUpdatePackageTiers,
   mepStructureView,
   onToggleMepStructureView,
   onFocusConcealedElement,
+  highlightedElementIds = [],
+  onHighlightElements,
+  snagPins = [],
+  snagPinMode = false,
+  onToggleSnagPinMode,
+  onAddSnagPin,
+  onUpdateSnagStatus,
+  onUpdateSnagPhoto,
+  onDeleteSnagPin,
+  compareVariantId = 'premium_finish',
+  onChangeCompareVariant,
+  designComparison,
+  onOpenCompareModal,
+  onOpenClientPresentation,
+  onApplySpec,
 }) => {
   const [aiPrompt, setAiPrompt] = useState(
     'Create a modern Tamil Nadu-style G+1 house on a 40 x 60 feet plot with three bedrooms, two bathrooms, living room, dining room, kitchen, staircase, balcony, parking and terrace. Include complete interiors, structural components, plumbing, electrical wiring and exterior design.'
@@ -166,6 +225,34 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
   const [concealedMatFilter, setConcealedMatFilter] = useState<string>('all');
   const [concealedOnlyFilter, setConcealedOnlyFilter] = useState<boolean>(false);
   const [concealedSearch, setConcealedSearch] = useState<string>('');
+  const [dprCategoryFilter, setDprCategoryFilter] = useState<'all' | WorkCategoryId>('all');
+  const [dprManualDay, setDprManualDay] = useState<number | null>(null);
+  const [simViewMode, setSimViewMode] = useState<'both' | 'gantt' | 'dpr'>('both');
+
+  const dprSchedule = useMemo(
+    () => buildWorkWiseDprSchedule(quantities, bbs, boq, constructionPlan),
+    [quantities, bbs, boq, constructionPlan]
+  );
+  const activeDpr = useMemo(() => {
+    if (dprManualDay !== null) {
+      const clamped = Math.max(1, Math.min(dprSchedule.totalDays, dprManualDay));
+      return dprSchedule.days[clamped - 1] ?? dprSchedule.days[0];
+    }
+    return getDprForSimProgress(dprSchedule, simProgress);
+  }, [dprSchedule, simProgress, dprManualDay]);
+
+  const handleExportDprCsv = () => {
+    const csv = formatDprCsv(dprSchedule);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.spec.projectName.replace(/[^a-z0-9]+/gi, '_')}_WorkWise_DPR.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   const concealedRows = useMemo(() => extractConcealedAndMepRows(project), [project]);
   const concealedMatGroups = useMemo(
@@ -221,6 +308,72 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
     .reduce((s, e) => s + e.dimensions[0] * e.dimensions[2], 0);
   const builtUpSqft = builtUpSqm * 10.7639;
   const costPerSqft = builtUpSqft > 0 ? totalCost / builtUpSqft : 0;
+  const sandMaterialEst = useMemo(
+    () => computeSandAndMaterialEstimate(project, quantities, bbs),
+    [project, quantities, bbs]
+  );
+
+  const sandSummaryBanner = (
+    <div
+      data-testid="sand-cent-summary-card"
+      className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 p-2.5 bg-amber-50/60 border border-amber-200 rounded text-[11px]"
+    >
+      <div className="bg-white/90 border border-amber-200/80 rounded px-2 py-1.5">
+        <div className="text-[10px] font-semibold text-amber-800 uppercase">Total Sand Required</div>
+        <div className="font-mono font-bold text-slate-900 text-xs tabular-nums">
+          {sandMaterialEst.totalSandCuft.toLocaleString('en-IN')} cu.ft
+        </div>
+        <div className="text-[10px] text-slate-500 tabular-nums">
+          {sandMaterialEst.totalSandUnits} Units · {sandMaterialEst.totalSandM3} m³
+        </div>
+      </div>
+      <div className="bg-white/90 border border-amber-200/80 rounded px-2 py-1.5">
+        <div className="text-[10px] font-semibold text-slate-600 uppercase">M-Sand (RCC + Brick)</div>
+        <div className="font-mono font-bold text-slate-900 text-xs tabular-nums">
+          {sandMaterialEst.mSandCuft.toLocaleString('en-IN')} cu.ft
+        </div>
+        <div className="text-[10px] text-slate-500 tabular-nums">
+          {sandMaterialEst.mSandM3} m³ · Concrete &amp; Masonry
+        </div>
+      </div>
+      <div className="bg-white/90 border border-amber-200/80 rounded px-2 py-1.5">
+        <div className="text-[10px] font-semibold text-slate-600 uppercase">P-Sand (Plastering)</div>
+        <div className="font-mono font-bold text-slate-900 text-xs tabular-nums">
+          {sandMaterialEst.pSandCuft.toLocaleString('en-IN')} cu.ft
+        </div>
+        <div className="text-[10px] text-slate-500 tabular-nums">
+          {sandMaterialEst.pSandM3} m³ · Wall &amp; Ceiling
+        </div>
+      </div>
+      <div className="bg-white/90 border border-slate-200 rounded px-2 py-1.5">
+        <div className="text-[10px] font-semibold text-slate-600 uppercase">Cement &amp; Steel</div>
+        <div className="font-mono font-bold text-slate-900 text-xs tabular-nums">
+          {sandMaterialEst.cementBags.toLocaleString('en-IN')} Bags
+        </div>
+        <div className="text-[10px] text-slate-500 tabular-nums">
+          {sandMaterialEst.steelMt} MT TMT Steel
+        </div>
+      </div>
+      <div className="bg-white/90 border border-slate-200 rounded px-2 py-1.5">
+        <div className="text-[10px] font-semibold text-slate-600 uppercase">20mm Jelly / Agg</div>
+        <div className="font-mono font-bold text-slate-900 text-xs tabular-nums">
+          {sandMaterialEst.coarseAggCuft.toLocaleString('en-IN')} cu.ft
+        </div>
+        <div className="text-[10px] text-slate-500 tabular-nums">
+          {sandMaterialEst.coarseAggM3} m³ Crushed Metal
+        </div>
+      </div>
+      <div className="bg-white/90 border border-teal-200 rounded px-2 py-1.5">
+        <div className="text-[10px] font-semibold text-teal-800 uppercase">Plot Area (Cents)</div>
+        <div className="font-mono font-bold text-teal-900 text-xs tabular-nums">
+          {sandMaterialEst.plotAreaCents} Cents
+        </div>
+        <div className="text-[10px] text-slate-500 tabular-nums">
+          {sandMaterialEst.plotAreaSqft.toLocaleString('en-IN')} sq.ft · {project.spec.soilCondition ?? 'Standard Soil'}
+        </div>
+      </div>
+    </div>
+  );
 
   const activeStage =
     SIMULATION_STAGES.find(
@@ -282,12 +435,12 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
     <section
       aria-label="Engineering Data, Simulation and AI Drawer"
       className={`bg-white border-t border-slate-200 flex flex-col shrink-0 transition-all ${
-        collapsed ? 'h-9 md:h-10' : 'h-52 sm:h-60 lg:h-72 max-h-[44vh]'
+        collapsed ? 'h-9 md:h-10' : 'h-[48vh] max-h-[380px] sm:h-64 lg:h-80 lg:max-h-[48vh]'
       }`}
     >
       {/* Tab Header */}
-      <div className="h-9 md:h-10 px-2 md:px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
-        <div className="flex items-center gap-1">
+      <div className="h-9 md:h-10 pl-2 md:pl-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-1 shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto flex-1 min-w-0 py-1 pr-1">
           {(
             [
               ['quantities', `Quantities (${quantities.length})`],
@@ -298,6 +451,7 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
               ['clashes', `Clashes (${clashes.length})`],
               ['concealed_mep', `Concealed & MEP (${concealedRows.length})`],
               ['simulation', `4D Sim (${Math.round(simProgress)}%)`],
+              ['elite', 'Elite Pro'],
               ['ai_docs', 'AI & Exports'],
             ] as const
           ).map(([id, label]) => (
@@ -323,7 +477,7 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
           type="button"
           onClick={onToggleCollapse}
           aria-label={collapsed ? 'Expand bottom engineering panel' : 'Collapse bottom engineering panel'}
-          className="p-1 text-slate-600 hover:text-slate-900 rounded hover:bg-slate-200/70 shrink-0"
+          className="px-2 h-full text-slate-600 hover:text-slate-900 bg-slate-50 border-l border-slate-200 hover:bg-slate-200/70 shrink-0 flex items-center justify-center"
         >
           {collapsed ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
         </button>
@@ -362,6 +516,7 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                   </select>
                 </div>
               </div>
+              {sandSummaryBanner}
               <table className="w-full text-xs border-collapse">
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 border-b border-slate-200 text-left">
@@ -467,6 +622,7 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                   Export Excel (.xlsx)
                 </button>
               </div>
+              {sandSummaryBanner}
               {supportsPackageTiers(project.spec.buildingType) && onUpdatePackageTiers && (
                 <div
                   data-testid="boq-package-tier-bar"
@@ -828,6 +984,26 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                   >
                     Test Sample Clash
                   </button>
+                  {clashes.length > 0 && onAutoResolveAllClashes && (
+                    <button
+                      type="button"
+                      data-testid="auto-resolve-all-clashes-btn"
+                      onClick={onAutoResolveAllClashes}
+                      className="px-2.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded"
+                    >
+                      Auto-Resolve All ({clashes.length})
+                    </button>
+                  )}
+                  {onOpenComplianceReport && (
+                    <button
+                      type="button"
+                      data-testid="clashes-open-ifc-compliance-btn"
+                      onClick={onOpenComplianceReport}
+                      className="px-2.5 py-1.5 text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white rounded"
+                    >
+                      IFC Compliance Audit
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onRunClashCheck}
@@ -891,7 +1067,7 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                             className="inline-flex items-center gap-1 px-2 py-1 text-[11px] bg-blue-50 border border-blue-200 text-blue-700 rounded hover:bg-blue-100"
                           >
                             <Wrench className="w-3 h-3" />
-                            Offset MEP
+                            Auto-Resolve
                           </button>
                         </td>
                       </tr>
@@ -1187,7 +1363,9 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                           ? 'bg-amber-50 border-amber-300 text-amber-900'
                           : slabSubPhase.subPhase === 'pouring'
                             ? 'bg-orange-50 border-orange-300 text-orange-900'
-                            : 'bg-cyan-50 border-cyan-300 text-cyan-900'
+                            : slabSubPhase.subPhase === 'curing'
+                              ? 'bg-cyan-50 border-cyan-300 text-cyan-900'
+                              : 'bg-teal-50 border-teal-300 text-teal-900'
                       }`}
                     >
                       {slabSubPhase.subPhaseLabel}
@@ -1211,7 +1389,10 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                     max={100}
                     step={0.5}
                     value={simProgress}
-                    onChange={(e) => onChangeSimProgress(Number(e.target.value))}
+                    onChange={(e) => {
+                      setDprManualDay(null);
+                      onChangeSimProgress(Number(e.target.value));
+                    }}
                     className="w-full accent-blue-600"
                   />
                   <div
@@ -1229,9 +1410,11 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                             ? 'bg-orange-500 border-orange-700'
                             : ms.subPhase === 'curing'
                               ? 'bg-cyan-500 border-cyan-700'
-                              : simProgress >= ms.progress
-                                ? 'bg-blue-600 border-blue-800'
-                                : 'bg-white border-slate-400';
+                              : ms.subPhase === 'stripping'
+                                ? 'bg-teal-500 border-teal-700'
+                                : simProgress >= ms.progress
+                                  ? 'bg-blue-600 border-blue-800'
+                                  : 'bg-white border-slate-400';
                       return (
                         <button
                           key={ms.id}
@@ -1314,11 +1497,15 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                           ? isCurrent
                             ? 'bg-cyan-600 text-white border-cyan-700'
                             : 'bg-cyan-50 border-cyan-300 text-cyan-900 hover:bg-cyan-100'
-                          : isCurrent
-                            ? 'bg-blue-600 text-white border-blue-700'
-                            : passed
-                              ? 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100';
+                          : ms.subPhase === 'stripping'
+                            ? isCurrent
+                              ? 'bg-teal-600 text-white border-teal-700'
+                              : 'bg-teal-50 border-teal-300 text-teal-900 hover:bg-teal-100'
+                            : isCurrent
+                              ? 'bg-blue-600 text-white border-blue-700'
+                              : passed
+                                ? 'bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100'
+                                : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100';
                   return (
                     <button
                       key={ms.id}
@@ -1334,7 +1521,7 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                 })}
               </div>
 
-              <div className="grid grid-cols-4 lg:grid-cols-8 gap-1.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5">
                 {SIMULATION_STAGES.map((st) => {
                   const active = simProgress >= st.progressStart;
                   const stPlan = constructionPlan.stages.find((p) => p.stage === st.stage);
@@ -1362,6 +1549,262 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                     </button>
                   );
                 })}
+              </div>
+
+              {/* 4D Sub-View Switcher (Gantt + DPR / Gantt Only / DPR Only) */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <div className="inline-flex items-center bg-slate-100 border border-slate-200 p-0.5 rounded text-[11px]">
+                  {(
+                    [
+                      ['both', 'Gantt + DPR'],
+                      ['gantt', 'Gantt Timeline'],
+                      ['dpr', 'Work-Wise DPR'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid={`sim-subview-${id}`}
+                      onClick={() => setSimViewMode(id)}
+                      className={`px-2.5 py-1 rounded font-semibold transition-colors whitespace-nowrap ${
+                        simViewMode === id
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[10px] text-slate-500">
+                  Drag the Gantt timeline header or click any bar to sync the 3D scene &amp; daily DPR
+                </span>
+              </div>
+
+              {(simViewMode === 'both' || simViewMode === 'gantt') && (
+                <GanttTimelineView
+                  constructionPlan={constructionPlan}
+                  dprSchedule={dprSchedule}
+                  simProgress={simProgress}
+                  simPlaying={simPlaying}
+                  onToggleSimPlay={onToggleSimPlay}
+                  onScrubProgress={(prog, day) => {
+                    setDprManualDay(day);
+                    onChangeSimProgress(prog);
+                  }}
+                />
+              )}
+
+              {/* Work-Wise 4D Categories & Day-by-Day DPR Panel */}
+              <div
+                data-testid="work-wise-dpr-panel"
+                className={`bg-white border border-slate-200 rounded-lg p-2.5 space-y-2 shadow-sm ${
+                  simViewMode === 'gantt' ? 'hidden' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-slate-900">
+                      Work-Wise Daily Progress Report (DPR) — Every Trade Split by Day
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Exact skilled &amp; helper labour counts, daily quantity completed, plastering &amp; tiling tracked separately
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prev = Math.max(1, activeDpr.day - 1);
+                        setDprManualDay(prev);
+                        onChangeSimProgress(Math.max(1, Math.round((prev / dprSchedule.totalDays) * 100)));
+                      }}
+                      className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded"
+                    >
+                      Prev Day
+                    </button>
+                    <span
+                      data-testid="dpr-active-day-label"
+                      className="px-2 py-1 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 rounded"
+                    >
+                      Day {activeDpr.day} / {dprSchedule.totalDays}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = Math.min(dprSchedule.totalDays, activeDpr.day + 1);
+                        setDprManualDay(next);
+                        onChangeSimProgress(Math.min(100, Math.round((next / dprSchedule.totalDays) * 100)));
+                      }}
+                      className="px-2 py-1 text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded"
+                    >
+                      Next Day
+                    </button>
+                    {dprManualDay !== null && (
+                      <button
+                        type="button"
+                        onClick={() => setDprManualDay(null)}
+                        className="px-2 py-1 text-[11px] font-medium bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded"
+                      >
+                        Sync Slider
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      data-testid="export-dpr-csv-btn"
+                      onClick={handleExportDprCsv}
+                      className="flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded"
+                    >
+                      <Download className="w-3 h-3" />
+                      Export DPR CSV
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live 10-Category Filter Chips */}
+                <div className="flex flex-wrap gap-1" data-testid="dpr-category-chips">
+                  <button
+                    type="button"
+                    onClick={() => setDprCategoryFilter('all')}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                      dprCategoryFilter === 'all'
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    All 10 Categories
+                  </button>
+                  {WORK_CATEGORIES.map((cat) => {
+                    const summary = dprSchedule.categories.find((c) => c.categoryId === cat.id);
+                    const isActiveToday = activeDpr.workLines.some((wl) => wl.categoryId === cat.id);
+                    const selected = dprCategoryFilter === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setDprCategoryFilter(cat.id);
+                          if (summary) {
+                            setDprManualDay(summary.startDay);
+                            onChangeSimProgress(
+                              Math.max(1, Math.min(100, Math.round((summary.startDay / dprSchedule.totalDays) * 100)))
+                            );
+                          }
+                        }}
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                          selected
+                            ? 'bg-slate-900 text-white border-slate-900'
+                            : isActiveToday
+                              ? 'bg-white text-slate-900 border-slate-400 shadow-sm'
+                              : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                        }`}
+                        title={
+                          summary
+                            ? `Days ${summary.startDay}-${summary.endDay} (${summary.durationDays}d) · ${summary.totalQty.toFixed(1)} ${summary.unit}`
+                            : cat.label
+                        }
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full inline-block shrink-0"
+                          style={{ backgroundColor: cat.colorHex }}
+                        />
+                        <span>{cat.shortLabel}</span>
+                        {summary && (
+                          <span className="font-mono text-[9px] opacity-75">
+                            D{summary.startDay}-{summary.endDay}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Day Summary KPI Strip */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 text-[11px]">
+                  <div className="bg-slate-50 border border-slate-200 rounded px-2 py-1">
+                    <div className="text-[9.5px] uppercase text-slate-500">Labour on Day {activeDpr.day}</div>
+                    <div className="font-mono font-bold text-slate-900">{activeDpr.totalLabourOnSite} Crew</div>
+                  </div>
+                  <div className="bg-blue-50 border border-blue-200 rounded px-2 py-1">
+                    <div className="text-[9.5px] uppercase text-blue-600">Skilled / Masons</div>
+                    <div className="font-mono font-bold text-blue-900">{activeDpr.skilledTotal} Nos</div>
+                  </div>
+                  <div className="bg-amber-50 border border-amber-200 rounded px-2 py-1">
+                    <div className="text-[9.5px] uppercase text-amber-700">Helpers / Unskilled</div>
+                    <div className="font-mono font-bold text-amber-900">{activeDpr.helperTotal} Nos</div>
+                  </div>
+                  <div className="bg-emerald-50 border border-emerald-200 rounded px-2 py-1">
+                    <div className="text-[9.5px] uppercase text-emerald-700">Day {activeDpr.day} Spend</div>
+                    <div className="font-mono font-bold text-emerald-900">{formatInr(activeDpr.totalCostTodayInr)}</div>
+                  </div>
+                  <div className="bg-indigo-50 border border-indigo-200 rounded px-2 py-1 col-span-2 sm:col-span-1">
+                    <div className="text-[9.5px] uppercase text-indigo-700">Cumulative Cost</div>
+                    <div className="font-mono font-bold text-indigo-900">{formatInr(activeDpr.cumulativeCostInr)}</div>
+                  </div>
+                </div>
+
+                {/* Exact Per-Category Daily Table */}
+                <div className="overflow-x-auto border border-slate-200 rounded">
+                  <table className="w-full text-[11px] border-collapse">
+                    <thead className="bg-slate-100 text-slate-700">
+                      <tr>
+                        <th className="text-left px-2 py-1.5 font-semibold border-b border-slate-200">Work Category</th>
+                        <th className="text-left px-2 py-1.5 font-semibold border-b border-slate-200">Trade</th>
+                        <th className="text-right px-2 py-1.5 font-semibold border-b border-slate-200">Skilled</th>
+                        <th className="text-right px-2 py-1.5 font-semibold border-b border-slate-200">Helpers</th>
+                        <th className="text-right px-2 py-1.5 font-semibold border-b border-slate-200">Total</th>
+                        <th className="text-right px-2 py-1.5 font-semibold border-b border-slate-200">Done Today</th>
+                        <th className="text-right px-2 py-1.5 font-semibold border-b border-slate-200">Cum / Target</th>
+                        <th className="text-left px-2 py-1.5 font-semibold border-b border-slate-200">Material Consumed</th>
+                        <th className="text-right px-2 py-1.5 font-semibold border-b border-slate-200">Day Cost</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(() => {
+                        const rows = activeDpr.workLines.filter(
+                          (wl) => dprCategoryFilter === 'all' || wl.categoryId === dprCategoryFilter
+                        );
+                        if (rows.length === 0) {
+                          return (
+                            <tr>
+                              <td colSpan={9} className="px-2 py-3 text-center text-slate-500 italic">
+                                No work scheduled for this filter on Day {activeDpr.day}. Click any category chip above to jump straight to its active days.
+                              </td>
+                            </tr>
+                          );
+                        }
+                        return rows.map((wl) => (
+                          <tr key={wl.categoryId} className="border-b border-slate-100 hover:bg-slate-50">
+                            <td className="px-2 py-1.5 font-medium text-slate-900 whitespace-nowrap">
+                              <span
+                                className="inline-block w-2 h-2 rounded-full mr-1.5"
+                                style={{ backgroundColor: wl.colorHex }}
+                              />
+                              {wl.categoryLabel}
+                            </td>
+                            <td className="px-2 py-1.5 text-slate-600 whitespace-nowrap">{wl.tradeLabel}</td>
+                            <td className="px-2 py-1.5 text-right font-mono text-blue-700">{wl.skilledCount}</td>
+                            <td className="px-2 py-1.5 text-right font-mono text-amber-700">{wl.helperCount}</td>
+                            <td className="px-2 py-1.5 text-right font-mono font-semibold text-slate-900">{wl.totalLabour}</td>
+                            <td className="px-2 py-1.5 text-right font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                              {wl.qtyCompletedToday.toFixed(2)} {wl.unit}
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-mono whitespace-nowrap text-slate-700">
+                              {wl.cumulativeQty.toFixed(1)} / {wl.targetQty.toFixed(1)}{' '}
+                              <span className="text-[10px] text-indigo-700 font-semibold">({wl.pctComplete}%)</span>
+                            </td>
+                            <td className="px-2 py-1.5 text-slate-600 max-w-[200px] truncate" title={wl.materialConsumedNote}>
+                              {wl.materialConsumedNote}
+                            </td>
+                            <td className="px-2 py-1.5 text-right font-mono font-medium text-slate-900 whitespace-nowrap">
+                              {formatInr(wl.costTodayInr)}
+                            </td>
+                          </tr>
+                        ));
+                      })()}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           )}
@@ -1482,6 +1925,54 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                   >
                     3D Model (.glb)
                   </button>
+                  {onExportDae && (
+                    <button
+                      type="button"
+                      data-testid="panel-export-dae-btn"
+                      onClick={onExportDae}
+                      className="py-1.5 px-2 text-xs font-medium bg-amber-50 border border-amber-300 hover:border-amber-500 rounded text-amber-900"
+                    >
+                      SketchUp (.dae)
+                    </button>
+                  )}
+                  {onExportObj && (
+                    <button
+                      type="button"
+                      onClick={onExportObj}
+                      className="py-1.5 px-2 text-xs font-medium bg-white border border-slate-200 hover:border-blue-400 rounded text-slate-800"
+                    >
+                      OBJ + MTL
+                    </button>
+                  )}
+                  {onExportStl && (
+                    <button
+                      type="button"
+                      onClick={onExportStl}
+                      className="py-1.5 px-2 text-xs font-medium bg-white border border-slate-200 hover:border-blue-400 rounded text-slate-800"
+                    >
+                      STL 3D Print
+                    </button>
+                  )}
+                  {onExportCompliancePdf && (
+                    <button
+                      type="button"
+                      data-testid="panel-export-ifc-compliance-btn"
+                      onClick={onExportCompliancePdf}
+                      className="py-1.5 px-2 text-xs font-semibold bg-blue-50 border border-blue-300 hover:border-blue-500 rounded text-blue-900"
+                    >
+                      IFC Compliance PDF
+                    </button>
+                  )}
+                  {onOpenComplianceReport && (
+                    <button
+                      type="button"
+                      data-testid="panel-open-ifc-compliance-btn"
+                      onClick={onOpenComplianceReport}
+                      className="py-1.5 px-2 text-xs font-semibold bg-slate-900 hover:bg-slate-800 rounded text-white"
+                    >
+                      Audit Report
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={onExportJson}
@@ -1494,6 +1985,35 @@ export const BottomEngineeringPanel: React.FC<BottomEngineeringPanelProps> = ({
                   Engineering Note: Model quantities follow IS 1200 rules; structural sizing and bar schedules must be verified by a licensed engineer per IS 456 / NBC.
                 </div>
               </div>
+            </div>
+          )}
+          {activeTab === 'elite' && designComparison && (
+            <div className="-m-3 h-[calc(100%+1.5rem)]">
+              <EliteEngineeringDrawer
+                project={project}
+                quantities={quantities}
+                bbs={bbs}
+                boq={boq}
+                constructionPlan={constructionPlan}
+                simProgress={simProgress}
+                onChangeSimProgress={onChangeSimProgress}
+                highlightedElementIds={highlightedElementIds}
+                onHighlightElements={(ids) => onHighlightElements?.(ids)}
+                snagPins={snagPins}
+                snagPinMode={snagPinMode}
+                onToggleSnagPinMode={() => onToggleSnagPinMode?.()}
+                onAddSnagPin={(pin) => onAddSnagPin?.(pin)}
+                onUpdateSnagStatus={(id, status) => onUpdateSnagStatus?.(id, status)}
+                onUpdateSnagPhoto={(id, url) => onUpdateSnagPhoto?.(id, url)}
+                onDeleteSnagPin={(id) => onDeleteSnagPin?.(id)}
+                onFocusPoint={onFocusClash}
+                compareVariantId={compareVariantId}
+                onChangeCompareVariant={(id) => onChangeCompareVariant?.(id)}
+                comparison={designComparison}
+                onOpenCompareModal={() => onOpenCompareModal?.()}
+                onOpenClientPresentation={() => onOpenClientPresentation?.()}
+                onApplySpec={(spec, note) => onApplySpec?.(spec, note)}
+              />
             </div>
           )}
         </div>

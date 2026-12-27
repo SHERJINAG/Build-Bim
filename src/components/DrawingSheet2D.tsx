@@ -5,8 +5,15 @@ import {
   type OpeningScheduleRow,
   type StructuralGrid,
 } from '../bim/drawingAndTakeoff';
-import { extractBBS } from '../bim/quantities';
+import { extractBBS, extractBOQ, extractQuantities } from '../bim/quantities';
+import { buildRevisionStamp } from '../bim/eliteEngineering';
 import { floorLabel, formatArea, formatLength } from '../bim/units';
+import {
+  getCeilingStyleMeta,
+  getElevationStyleMeta,
+  resolveCeilingStyle,
+  resolveElevationStyle,
+} from '../bim/ceilingElevationEngine';
 
 interface DrawingSheet2DProps {
   project: BimProject;
@@ -83,6 +90,12 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
   const [showGrid, setShowGrid] = useState(true);
 
   const bbs = useMemo(() => extractBBS(project), [project]);
+  const revStamp = useMemo(() => {
+    const qty = extractQuantities(project, 'metric');
+    const boq = extractBOQ(project, qty);
+    const total = boq.reduce((s, b) => s + b.amountInr, 0);
+    return buildRevisionStamp(project, total);
+  }, [project]);
   const breakdown = useMemo(
     () => extractDetailedBreakdown(project, unitSystem, bbs),
     [project, unitSystem, bbs]
@@ -416,6 +429,8 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
             (e) =>
               e.category === 'septic_tank' ||
               e.category === 'borewell' ||
+              e.category === 'eb_meter' ||
+              e.category === 'electric_motor' ||
               e.category === 'street_light' ||
               e.category === 'tree' ||
               (e.category === 'tank' && e.floorLevel === 0) ||
@@ -634,6 +649,23 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
                 <rect x={sx - sw / 2} y={sy - sd / 2} width={sw} height={sd} fill="#E2E8F0" stroke={stroke} strokeWidth={1.2} rx={2} />
                 <circle cx={sx} cy={sy} r={3.5} fill="#0284C7" stroke="#0F172A" strokeWidth={1} />
                 <text x={sx} y={sy + sd / 2 + 7} textAnchor="middle" fontSize="6.5" fontWeight="600" fill="#0F172A">BW</text>
+              </g>
+            );
+          }
+          if (el.category === 'eb_meter') {
+            return (
+              <g key={el.bimId} className="cursor-pointer" onClick={() => onSelectElement(el.bimId)}>
+                <rect x={sx - sw / 2} y={sy - sd / 2} width={sw} height={sd} fill="#FEF3C7" stroke={selectedId === el.bimId ? '#2563EB' : '#B45309'} strokeWidth={1.3} rx={1.5} />
+                <text x={sx} y={sy + 2.5} textAnchor="middle" fontSize="6" fontWeight="700" fill="#92400E">EB</text>
+              </g>
+            );
+          }
+          if (el.category === 'electric_motor') {
+            return (
+              <g key={el.bimId} className="cursor-pointer" onClick={() => onSelectElement(el.bimId)}>
+                <rect x={sx - sw / 2} y={sy - sd / 2} width={sw} height={sd} fill="#CCFBF1" stroke={selectedId === el.bimId ? '#2563EB' : '#0F766E'} strokeWidth={1.3} rx={2} />
+                <circle cx={sx} cy={sy} r={3.2} fill="#0D9488" stroke="#0F172A" strokeWidth={0.9} />
+                <text x={sx} y={sy + sd / 2 + 7} textAnchor="middle" fontSize="6" fontWeight="700" fill="#0F766E">MTR</text>
               </g>
             );
           }
@@ -1284,6 +1316,8 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
           'tank',
           'septic_tank',
           'borewell',
+          'eb_meter',
+          'electric_motor',
           'parapet',
           'industrial_machine',
           'peb_portal',
@@ -1310,6 +1344,8 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
           'street_light',
           'tree',
           'borewell',
+          'eb_meter',
+          'electric_motor',
         ];
 
     const relevant = project.elements.filter((e) => {
@@ -1566,7 +1602,9 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
         {renderTitleBlock(
           isSection ? 'Structural Cross Section A-A' : ELEVATION_SIDE_META[elevationSide].title,
           isSection ? 'A-301' : ELEVATION_SIDE_META[elevationSide].dwg,
-          `SCALE 1:100 · ${project.spec.concreteGrade}`
+          isSection
+            ? `SCALE 1:100 · ${project.spec.concreteGrade}`
+            : `V2 ELEV: ${getElevationStyleMeta(resolveElevationStyle(project.spec)).shortLabel.toUpperCase()} · ${project.spec.concreteGrade}`
         )}
       </svg>
     );
@@ -1991,12 +2029,15 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
           <text x="8" y="76" fontSize="6.8" fontFamily="IBM Plex Mono, monospace" fill="#475569">
             Clg Ht: {formatLength(project.spec.floorHeightM - 0.16, unitSystem)}
           </text>
+          <text x="8" y="88" fontSize="6.6" fontWeight="600" fontFamily="IBM Plex Mono, monospace" fill="#B45309">
+            V2: {getCeilingStyleMeta(resolveCeilingStyle(project.spec)).shortLabel}
+          </text>
         </g>
 
         {renderTitleBlock(
           `${floorLabel(effectiveFloor)} Reflected Ceiling Plan`,
           `A-40${effectiveFloor + 1}`,
-          `POP + LIGHTING + HVAC + CONDUITS`
+          `V2 ${getCeilingStyleMeta(resolveCeilingStyle(project.spec)).shortLabel.toUpperCase()} + LIGHTING`
         )}
       </svg>
     );
@@ -2236,7 +2277,7 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 relative">
         {sheet === 'plan' && renderFloorPlan()}
         {sheet === 'structure' && renderStructurePlan()}
         {sheet === 'elevation' && renderElevationOrSection(false)}
@@ -2244,6 +2285,38 @@ export const DrawingSheet2D: React.FC<DrawingSheet2DProps> = ({
         {sheet === 'ceiling' && renderCeilingPlan()}
         {sheet === 'section' && renderElevationOrSection(true)}
         {sheet === 'schedules' && renderSchedules()}
+
+        {/* QR-Tagged Sheet Revision Stamp */}
+        <div
+          data-testid="cad-qr-revision-stamp"
+          className="hidden sm:flex items-center gap-2 bg-white/95 border border-slate-300 shadow-sm rounded px-2 py-1.5 absolute bottom-3 left-3 pointer-events-none"
+        >
+          <svg
+            viewBox="0 0 21 21"
+            width="36"
+            height="36"
+            shapeRendering="crispEdges"
+            aria-label={`Sheet ${revStamp.revCode} QR code`}
+          >
+            <rect width="21" height="21" fill="#FFFFFF" />
+            {revStamp.qrMatrix.map((row, y) =>
+              row.map((cell, x) =>
+                cell ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="#0F172A" /> : null
+              )
+            )}
+          </svg>
+          <div className="leading-tight">
+            <div className="text-[10px] font-mono font-bold text-slate-900">
+              {revStamp.revCode} · {sheet.toUpperCase()}
+            </div>
+            <div className="text-[9px] font-mono text-slate-500">
+              HASH {revStamp.hash}
+            </div>
+            <div className="text-[9px] text-slate-500 truncate max-w-[120px]">
+              {project.spec.projectName}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

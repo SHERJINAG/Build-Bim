@@ -36,8 +36,8 @@ export interface ConcealedMepFilter {
 
 const STRUCTURAL_CATEGORIES = new Set(['column', 'beam', 'lintel', 'rebar_cage']);
 const PIPE_CATEGORIES = new Set(['pipe_supply', 'pipe_drain', 'pipe_rain']);
-const PIPE_EQUIP_CATEGORIES = new Set(['pump', 'tank', 'septic_tank', 'borewell']);
-const CONDUIT_CATEGORIES = new Set(['conduit', 'db_panel']);
+const PIPE_EQUIP_CATEGORIES = new Set(['pump', 'tank', 'septic_tank', 'borewell', 'electric_motor']);
+const CONDUIT_CATEGORIES = new Set(['conduit', 'db_panel', 'eb_meter']);
 
 export function classifyMaterialGroup(el: BimElement, isJunction = false): string {
   const mat = (el.material || '').toLowerCase();
@@ -47,6 +47,8 @@ export function classifyMaterialGroup(el: BimElement, isJunction = false): strin
     return 'FRLS PVC Conduit Junction Boxes';
   }
   if (el.category === 'conduit' || mat.includes('frls')) return 'FRLS PVC Conduit & Cu Wiring';
+  if (el.category === 'eb_meter') return 'EB Service Meter Board & Pillar';
+  if (el.category === 'electric_motor') return 'Electric Water Motor & Starter';
   if (el.category === 'db_panel' || mat.includes('crca')) return 'CRCA Steel DB & MCB/RCCB';
   if (el.category === 'pipe_supply' || mat.includes('cpvc')) return 'CPVC SDR-11 Supply Piping';
   if (el.category === 'pipe_drain' || el.category === 'pipe_rain' || mat.includes('swr') || mat.includes('upvc')) {

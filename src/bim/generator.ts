@@ -17,6 +17,15 @@ import {
   syncIndustrialCampusBuildings,
 } from './industrialCampus';
 import { feetToMeters } from './units';
+import {
+  getCeilingStyleMeta,
+  getElevationStyleMeta,
+  resolveCeilingStyle,
+  resolveElevationStyle,
+  tagCeilingNotes,
+  tagElevationNotes,
+} from './ceilingElevationEngine';
+import { applyResidentialShowcasePass } from './showcaseHouseEngine';
 
 export function isLargeScaleBuilding(type: BuildingType): boolean {
   return (
@@ -306,9 +315,15 @@ export function generateProjectFromSpec(
   const plotW = Math.max(7.5, spec.plotWidthM);
   const plotL = Math.max(10.0, spec.plotLengthM);
 
+  const largeScale = isLargeScaleBuilding(spec.buildingType);
+  const industrial = spec.buildingType === 'Industrial Facility';
+  const hospital = spec.buildingType === 'Hospital';
+
   const sideSetback = Math.min(2.2, Math.max(0.9, plotW * 0.09));
   const frontSetback = Math.min(5.0, Math.max(2.4, plotL * 0.16));
-  const rearSetback = Math.min(2.4, Math.max(1.0, plotL * 0.08));
+  const rearSetback = !largeScale
+    ? Math.min(2.85, Math.max(2.15, plotL * 0.118))
+    : Math.min(2.4, Math.max(1.0, plotL * 0.08));
 
   const bW = Number((plotW - 2 * sideSetback).toFixed(3));
   const bL = Number((plotL - frontSetback - rearSetback).toFixed(3));
@@ -326,9 +341,6 @@ export function generateProjectFromSpec(
   const extWallT = 0.2;
   const intWallT = 0.115;
 
-  const largeScale = isLargeScaleBuilding(spec.buildingType);
-  const industrial = spec.buildingType === 'Industrial Facility';
-  const hospital = spec.buildingType === 'Hospital';
   const useCurves = (spec.archCurveStyle ?? 'Curved Modern') !== 'Orthogonal Box';
   const footprintStyle = spec.footprintStyle ?? 'rect';
   const facadeStyle = spec.facadeStyle ?? (industrial ? 'Industrial Cladding' : 'Contemporary Curved');
@@ -749,14 +761,26 @@ export function generateProjectFromSpec(
     }
   }
 
-  const colW = largeScale || spec.floorsCount >= 4 ? 0.4 : 0.2;
-  const colD = largeScale || spec.floorsCount >= 4 ? 0.48 : 0.2;
+  // IS 456 / IS 13920 compliant column sizing (perimeter columns receive enhanced section & confinement)
+  const colW = largeScale || spec.floorsCount >= 4 ? 0.4 : spec.floorsCount >= 3 ? 0.25 : 0.23;
+  const colD = largeScale || spec.floorsCount >= 4 ? 0.48 : spec.floorsCount >= 3 ? 0.25 : 0.23;
+  const perimCornerW = largeScale || spec.floorsCount >= 4 ? 0.5 : spec.floorsCount >= 3 ? 0.32 : 0.3;
+  const perimEdgeThick = largeScale || spec.floorsCount >= 4 ? 0.45 : spec.floorsCount >= 3 ? 0.28 : 0.25;
+  const perimEdgeDepth = largeScale || spec.floorsCount >= 4 ? 0.55 : spec.floorsCount >= 3 ? 0.36 : 0.32;
 
   const footingRebar: RebarSpec = {
     mainBarDiaMm: industrial ? 16 : 12,
     mainBarCount: industrial ? 12 : 10,
     stirrupDiaMm: 8,
     stirrupSpacingMm: 150,
+    coverMm: 50,
+    steelGrade: spec.steelGrade,
+  };
+  const perimFootingRebar: RebarSpec = {
+    mainBarDiaMm: largeScale || industrial ? 16 : 12,
+    mainBarCount: largeScale || industrial ? 14 : 12,
+    stirrupDiaMm: 8,
+    stirrupSpacingMm: 125,
     coverMm: 50,
     steelGrade: spec.steelGrade,
   };
@@ -768,6 +792,61 @@ export function generateProjectFromSpec(
     coverMm: 40,
     steelGrade: spec.steelGrade,
   };
+  const perimColRebar: RebarSpec = {
+    mainBarDiaMm: largeScale || spec.floorsCount >= 3 ? 20 : 16,
+    mainBarCount: largeScale || spec.floorsCount >= 4 ? 10 : 8,
+    stirrupDiaMm: largeScale || spec.floorsCount >= 4 ? 10 : 8,
+    stirrupSpacingMm: largeScale || spec.floorsCount >= 4 ? 110 : 125,
+    coverMm: 40,
+    steelGrade: spec.steelGrade,
+  };
+
+  // Additional reinforced concrete tie-columns along long perimeter grid spans (> 4.6m)
+  const perimeterExtraNodes: Array<{
+    key: string;
+    x: number;
+    z: number;
+    axis: 'x_edge' | 'z_edge'; // x_edge = left/right perimeter, z_edge = front/rear perimeter
+  }> = [];
+  const PERIM_MAX_SPAN_M = 4.6;
+  const seenExtra = new Set<string>();
+  const addExtraNode = (x: number, z: number, axis: 'x_edge' | 'z_edge') => {
+    const rx = Number(x.toFixed(3));
+    const rz = Number(z.toFixed(3));
+    const k = `${rx.toFixed(2)}_${rz.toFixed(2)}`;
+    if (seenExtra.has(k)) return;
+    const nearExisting =
+      gridX.some((gx) => Math.abs(gx - rx) < 1.1) && gridZ.some((gz) => Math.abs(gz - rz) < 1.1);
+    if (nearExisting) return;
+    seenExtra.add(k);
+    perimeterExtraNodes.push({ key: k, x: rx, z: rz, axis });
+  };
+  // Left & Right perimeter edges (i = 0 and i = gridX.length - 1)
+  for (let j = 0; j < gridZ.length - 1; j++) {
+    const spanZ = gridZ[j + 1] - gridZ[j];
+    if (spanZ > PERIM_MAX_SPAN_M) {
+      const steps = Math.ceil(spanZ / PERIM_MAX_SPAN_M);
+      for (let s = 1; s < steps; s++) {
+        const mz = gridZ[j] + (spanZ * s) / steps;
+        addExtraNode(gridX[0], mz, 'x_edge');
+        addExtraNode(gridX[gridX.length - 1], mz, 'x_edge');
+      }
+    }
+  }
+  // Rear perimeter edge (j = 0) & Front perimeter edge (j = gridZ.length - 1 for largeScale to avoid front entry door)
+  for (let i = 0; i < gridX.length - 1; i++) {
+    const spanX = gridX[i + 1] - gridX[i];
+    if (spanX > PERIM_MAX_SPAN_M) {
+      const steps = Math.ceil(spanX / PERIM_MAX_SPAN_M);
+      for (let s = 1; s < steps; s++) {
+        const mx = gridX[i] + (spanX * s) / steps;
+        addExtraNode(mx, gridZ[0], 'z_edge');
+        if (largeScale) {
+          addExtraNode(mx, gridZ[gridZ.length - 1], 'z_edge');
+        }
+      }
+    }
+  }
   const beamRebar: RebarSpec = {
     mainBarDiaMm: largeScale ? 20 : 16,
     mainBarCount: 4,
@@ -952,7 +1031,7 @@ export function generateProjectFromSpec(
         const fMinZ = floorStructural.length ? Math.min(...floorStructural.map((r) => r.z - r.depth / 2)) : gfMinZ;
         const fMaxZ = floorStructural.length ? Math.max(...floorStructural.map((r) => r.z + r.depth / 2)) : gfMaxZ;
 
-        // Place RCC Columns at corners covering this floor's footprint
+        // Place RCC Columns at corners covering this floor's footprint (enhanced section on perimeter nodes)
         colNodes.forEach((cn, idx) => {
           const nearRoom = floorStructural.some(
             (r) =>
@@ -962,34 +1041,44 @@ export function generateProjectFromSpec(
               cn.z <= r.z + r.depth / 2 + 0.5
           );
           if (!nearRoom) return;
+          const onEdgeX = Math.abs(cn.x - fMinX) < 0.25 || Math.abs(cn.x - fMaxX) < 0.25;
+          const onEdgeZ = Math.abs(cn.z - fMinZ) < 0.25 || Math.abs(cn.z - fMaxZ) < 0.25;
+          const isPerimNode = onEdgeX || onEdgeZ;
+          const isCornerNode = onEdgeX && onEdgeZ;
+          const cw = isCornerNode ? perimCornerW : isPerimNode ? (onEdgeX ? perimEdgeThick : perimEdgeDepth) : colW;
+          const cd = isCornerNode ? perimCornerW : isPerimNode ? (onEdgeX ? perimEdgeDepth : perimEdgeThick) : colD;
+          const rSpec = isPerimNode ? perimColRebar : colRebar;
           add('STR-COL', {
-            name: `RCC Column C${f}-${idx + 1}`,
+            name: `${isCornerNode ? 'Corner Perimeter ' : isPerimNode ? 'Perimeter ' : ''}RCC Column C${f}-${idx + 1}`,
             discipline: 'Structural',
             category: 'column',
             floorLevel: f,
             constructionStage: stageRcc,
             position: [cn.x, baseY, cn.z],
-            dimensions: [colW, wallH, colD],
+            dimensions: [cw, wallH, cd],
             rotationY: 0,
             material: `RCC ${spec.concreteGrade}`,
-            color: '#475569',
+            color: isPerimNode ? '#334155' : '#475569',
             concreteGrade: spec.concreteGrade,
-            rebarSpec: colRebar,
+            rebarSpec: rSpec,
             concealed: !largeScale,
+            notes: isPerimNode
+              ? 'Perimeter grid intersection load-bearing RC column (IS 456 / IS 13920 enhanced confinement)'
+              : undefined,
           });
           add('RBR-COL', {
-            name: `Column Rebar Cage C${f}-${idx + 1}`,
+            name: `${isPerimNode ? 'Perimeter ' : ''}Column Rebar Cage C${f}-${idx + 1}`,
             discipline: 'Reinforcement',
             category: 'rebar_cage',
             floorLevel: f,
             constructionStage: stageRcc,
             position: [cn.x, baseY, cn.z],
-            dimensions: [colW - 0.06, floorH - 0.05, colD - 0.06],
+            dimensions: [cw - 0.06, floorH - 0.05, cd - 0.06],
             rotationY: 0,
             material: `${spec.steelGrade} TMT Bars`,
             color: '#DC2626',
             steelGrade: spec.steelGrade,
-            rebarSpec: colRebar,
+            rebarSpec: rSpec,
           });
         });
 
@@ -2117,6 +2206,60 @@ export function generateProjectFromSpec(
           material: 'RCC M25 3-Chamber Tank',
           color: '#94A3B8',
         });
+        const motW = 0.68;
+        const motD = 0.52;
+        const motCandidates: Array<[number, number]> = [
+          [plotW / 2 - 1.25, -plotL / 2 + 1.25],
+          [-plotW / 2 + 1.25, -plotL / 2 + 1.25],
+          [plotW / 2 - 1.25, plotL / 2 - 1.45],
+          [-plotW / 2 + 1.25, plotL / 2 - 1.45],
+          [plotW / 2 - 2.5, -plotL / 2 + 1.25],
+        ];
+        const isCustomClear = (cx: number, cz: number) => {
+          const w = motW / 2 + 0.15;
+          const d = motD / 2 + 0.15;
+          return !elements.some((el) => {
+            if (el.floorLevel !== 0) return false;
+            if (!['wall', 'column', 'footing', 'borewell', 'septic_tank', 'tank', 'pump', 'gate', 'compound_wall'].includes(el.category)) return false;
+            const ew = el.dimensions[0] / 2;
+            const ed = el.dimensions[2] / 2;
+            return (
+              cx + w > el.position[0] - ew &&
+              cx - w < el.position[0] + ew &&
+              cz + d > el.position[2] - ed &&
+              cz - d < el.position[2] + ed
+            );
+          });
+        };
+        const [motX, motZ] = motCandidates.find(([x, z]) => isCustomClear(x, z)) ?? motCandidates[0];
+        add('MEP-MOT', {
+          name: 'Electric Water Lifting Motor (1.5HP TEFC + DOL Starter)',
+          discipline: 'Electrical',
+          category: 'electric_motor',
+          floorLevel: 0,
+          constructionStage: 6,
+          position: [Number(motX.toFixed(3)), 0, Number(motZ.toFixed(3))],
+          dimensions: [motW, 0.92, motD],
+          rotationY: 0,
+          material: 'TEFC Copper Winding Motor + Cast-Iron Volute + DOL Starter',
+          color: '#0F766E',
+        });
+      }
+      if (spec.includeElectrical) {
+        const ebParkRoom = gfPlan.rooms.find((r) => r.kind === 'parking');
+        const ebSideX = ebParkRoom && ebParkRoom.x < 0 ? plotW / 2 - 0.62 : -plotW / 2 + 0.62;
+        add('MEP-EBM', {
+          name: 'EB 3-Phase Service Meter Board & Pillar',
+          discipline: 'Electrical',
+          category: 'eb_meter',
+          floorLevel: 0,
+          constructionStage: 6,
+          position: [ebSideX, 0, plotL / 2 - 0.42],
+          dimensions: [0.56, 1.55, 0.34],
+          rotationY: 0,
+          material: 'TANGEDCO IP65 CRCA Enclosure + 3-Phase kWh Meter + 63A HRC Cutout',
+          color: '#334155',
+        });
       }
       if (spec.includeExterior) {
         const pHalfW = plotW / 2;
@@ -2262,7 +2405,183 @@ export function generateProjectFromSpec(
 
   // ==========================================================
   // MODULE 4: FOUNDATION & EARTHWORK (Stage 1 & 2)
+  // Includes Deep Bored Cast-in-Situ RCC Pile Caps & Piles under Perimeter Columns
   // ==========================================================
+  const isSoftSoil = spec.soilCondition === 'Soft Soil';
+  const isPileFnd = spec.foundationType === 'Pile Foundation';
+  const hasPerimDeepPiles = isSoftSoil || isPileFnd;
+  const pileDia = largeScale || spec.floorsCount >= 3 ? 0.45 : 0.4;
+  const pileDepth = isSoftSoil ? 5.5 : 4.8;
+  const pileCapH = 0.55;
+  const isHybridRaft = spec.foundationType === 'Raft Foundation';
+  const pileCapTopY = isHybridRaft ? -1.5 : -1.0;
+  const pileCapBotY = Number((pileCapTopY - pileCapH).toFixed(3));
+  const pileTipY = Number((pileCapBotY - pileDepth).toFixed(3));
+  const pileRebar: RebarSpec = {
+    mainBarDiaMm: largeScale || spec.floorsCount >= 3 ? 20 : 16,
+    mainBarCount: largeScale ? 8 : 6,
+    stirrupDiaMm: 8,
+    stirrupSpacingMm: 150,
+    coverMm: 50,
+    steelGrade: spec.steelGrade,
+  };
+
+  const emitPileGroupAtNode = (
+    nodeTag: string,
+    labelPrefix: string,
+    gx: number,
+    gz: number,
+    pw: number,
+    pd: number,
+    isCornerNode: boolean,
+    alignAxis: 'x_edge' | 'z_edge' | 'both',
+    fRebar: RebarSpec
+  ) => {
+    // Pile offsets within cast-in-situ RCC pile cap
+    const pileSpacing = Number(Math.max(1.0, pileDia * 2.5).toFixed(2));
+    const offsets: Array<[number, number]> = isCornerNode
+      ? [
+          [-pileSpacing * 0.42, -pileSpacing * 0.42],
+          [pileSpacing * 0.42, -pileSpacing * 0.42],
+          [0, pileSpacing * 0.42],
+        ]
+      : alignAxis === 'x_edge'
+        ? [
+            [0, -pileSpacing * 0.46],
+            [0, pileSpacing * 0.46],
+          ]
+        : [
+            [-pileSpacing * 0.46, 0],
+            [pileSpacing * 0.46, 0],
+          ];
+
+    const capW = Number(
+      Math.max(
+        pw + 0.72,
+        isCornerNode || alignAxis !== 'x_edge' ? pileSpacing + pileDia + 0.36 : pileDia + 0.48
+      ).toFixed(2)
+    );
+    const capD = Number(
+      Math.max(
+        pd + 0.72,
+        isCornerNode || alignAxis === 'x_edge' ? pileSpacing + pileDia + 0.36 : pileDia + 0.48
+      ).toFixed(2)
+    );
+
+    if (!isHybridRaft) {
+      add('FND-EXC', {
+        name: `Pile Cap Excavation ${nodeTag}`,
+        discipline: 'Foundation',
+        category: 'excavation',
+        floorLevel: -1,
+        constructionStage: 1,
+        position: [gx, pileCapBotY - 0.1, gz],
+        dimensions: [capW + 0.3, Math.abs(pileCapBotY - 0.1), capD + 0.3],
+        rotationY: 0,
+        material: isSoftSoil ? 'Soft Soil Sheet-Shored Excavation' : 'Pile Cap Pit Excavation',
+        color: '#8D6E63',
+      });
+      add('FND-PCC', {
+        name: `Pile Cap PCC Mud Mat ${nodeTag}`,
+        discipline: 'Foundation',
+        category: 'pcc',
+        floorLevel: -1,
+        constructionStage: 2,
+        position: [gx, pileCapBotY - 0.1, gz],
+        dimensions: [capW + 0.16, 0.1, capD + 0.16],
+        rotationY: 0,
+        material: 'PCC M10 Mud Mat',
+        color: '#9CA3AF',
+        concreteGrade: 'M10',
+      });
+    }
+    add('FND-PCAP', {
+      name: `${labelPrefix} Cast-in-Situ RCC Pile Cap ${nodeTag}`,
+      discipline: 'Foundation',
+      category: 'footing',
+      floorLevel: -1,
+      constructionStage: 2,
+      position: [gx, pileCapBotY, gz],
+      dimensions: [capW, pileCapH, capD],
+      rotationY: 0,
+      material: `Cast-in-Situ RCC ${spec.concreteGrade} Pile Cap (${offsets.length}-Pile Group)`,
+      color: '#475569',
+      concreteGrade: spec.concreteGrade,
+      rebarSpec: fRebar,
+      notes: `deep_bored_pile_cap:${offsets.length}_piles`,
+    });
+    add('RBR-FTG', {
+      name: `${labelPrefix} Pile Cap Rebar Cage ${nodeTag}`,
+      discipline: 'Reinforcement',
+      category: 'rebar_cage',
+      floorLevel: -1,
+      constructionStage: 2,
+      position: [gx, pileCapBotY + 0.05, gz],
+      dimensions: [capW - 0.1, pileCapH - 0.1, capD - 0.1],
+      rotationY: 0,
+      material: `${spec.steelGrade} TMT Steel Pile Cap Mat`,
+      color: '#B91C1C',
+      steelGrade: spec.steelGrade,
+      rebarSpec: fRebar,
+    });
+    if (!isHybridRaft) {
+      add('FND-PED', {
+        name: `${labelPrefix} Column Pedestal ${nodeTag}`,
+        discipline: 'Foundation',
+        category: 'pedestal',
+        floorLevel: -1,
+        constructionStage: 3,
+        position: [gx, pileCapTopY, gz],
+        dimensions: [pw + 0.08, Math.abs(pileCapTopY), pd + 0.08],
+        rotationY: 0,
+        material: `RCC ${spec.concreteGrade}`,
+        color: '#71717A',
+        concreteGrade: spec.concreteGrade,
+      });
+    }
+
+    offsets.forEach(([ox, oz], pIdx) => {
+      const px = Number((gx + ox).toFixed(3));
+      const pz = Number((gz + oz).toFixed(3));
+      add('FND-PIL', {
+        name: `${labelPrefix} Deep Bored Cast-in-Situ RCC Pile ${nodeTag}-P${pIdx + 1}`,
+        discipline: 'Foundation',
+        category: 'footing',
+        floorLevel: -1,
+        constructionStage: 2,
+        position: [px, pileTipY, pz],
+        dimensions: [pileDia, pileDepth, pileDia],
+        rotationY: 0,
+        shapeProfile: 'cylindrical',
+        material: `Deep Bored Cast-in-Situ RCC ${spec.concreteGrade} Pile (${Math.round(pileDia * 1000)}mm Dia × ${pileDepth.toFixed(1)}m)`,
+        color: '#334155',
+        concreteGrade: spec.concreteGrade,
+        rebarSpec: pileRebar,
+        notes: `deep_bored_pile:${isSoftSoil ? 'soft_soil' : 'pile_foundation'}`,
+      });
+      add('RBR-PIL', {
+        name: `Deep Bored Pile Helical Rebar Cage ${nodeTag}-P${pIdx + 1}`,
+        discipline: 'Reinforcement',
+        category: 'rebar_cage',
+        floorLevel: -1,
+        constructionStage: 2,
+        position: [px, Number((pileTipY + 0.06).toFixed(3)), pz],
+        dimensions: [
+          Number((pileDia - 0.1).toFixed(3)),
+          Number((pileDepth + 0.42).toFixed(3)),
+          Number((pileDia - 0.1).toFixed(3)),
+        ],
+        rotationY: 0,
+        shapeProfile: 'cylindrical',
+        material: `${spec.steelGrade} TMT Cylindrical Pile Cage + 8mm Helical Spiral`,
+        color: '#DC2626',
+        steelGrade: spec.steelGrade,
+        rebarSpec: pileRebar,
+        notes: 'deep_bored_pile_rebar',
+      });
+    });
+  };
+
   if (spec.foundationType === 'Raft Foundation') {
     add('FND-EXC', {
       name: 'Raft Pit Excavation',
@@ -2303,6 +2622,45 @@ export function generateProjectFromSpec(
       concreteGrade: spec.concreteGrade,
       rebarSpec: footingRebar,
     });
+    if (isSoftSoil) {
+      // Soft Soil Hybrid Piled-Raft: add Deep Bored Perimeter Piles & Pile Caps under every perimeter column
+      for (let i = 0; i < gridX.length; i++) {
+        for (let j = 0; j < gridZ.length; j++) {
+          const onEdgeX = i === 0 || i === gridX.length - 1;
+          const onEdgeZ = j === 0 || j === gridZ.length - 1;
+          if (!onEdgeX && !onEdgeZ) continue;
+          const isCorner = onEdgeX && onEdgeZ;
+          const pw = isCorner ? perimCornerW : onEdgeX ? perimEdgeThick : perimEdgeDepth;
+          const pd = isCorner ? perimCornerW : onEdgeX ? perimEdgeDepth : perimEdgeThick;
+          emitPileGroupAtNode(
+            `F-${i + 1}${j + 1}`,
+            'Perimeter',
+            gridX[i],
+            gridZ[j],
+            pw,
+            pd,
+            isCorner,
+            isCorner ? 'both' : onEdgeX ? 'x_edge' : 'z_edge',
+            perimFootingRebar
+          );
+        }
+      }
+      perimeterExtraNodes.forEach((node, idx) => {
+        const pw = node.axis === 'x_edge' ? perimEdgeThick : perimEdgeDepth;
+        const pd = node.axis === 'x_edge' ? perimEdgeDepth : perimEdgeThick;
+        emitPileGroupAtNode(
+          `F-PM${idx + 1}`,
+          'Perimeter',
+          node.x,
+          node.z,
+          pw,
+          pd,
+          false,
+          node.axis,
+          perimFootingRebar
+        );
+      });
+    }
   } else {
     const fSize =
       spec.foundationType === 'Combined Footing'
@@ -2310,11 +2668,35 @@ export function generateProjectFromSpec(
         : spec.foundationType === 'Pile Foundation'
           ? 1.75
           : 1.55;
-    const excSize = fSize + 0.35;
     for (let i = 0; i < gridX.length; i++) {
       for (let j = 0; j < gridZ.length; j++) {
         const gx = gridX[i];
         const gz = gridZ[j];
+        const onEdgeX = i === 0 || i === gridX.length - 1;
+        const onEdgeZ = j === 0 || j === gridZ.length - 1;
+        const isPerim = onEdgeX || onEdgeZ;
+        const isCorner = onEdgeX && onEdgeZ;
+        const pw = isCorner ? perimCornerW : isPerim ? (onEdgeX ? perimEdgeThick : perimEdgeDepth) : colW;
+        const pd = isCorner ? perimCornerW : isPerim ? (onEdgeX ? perimEdgeDepth : perimEdgeThick) : colD;
+        const localFSize = isPerim ? fSize + 0.15 : fSize;
+        const localExcSize = localFSize + 0.35;
+        const fRebar = isPerim ? perimFootingRebar : footingRebar;
+
+        if ((isPerim && hasPerimDeepPiles) || isPileFnd) {
+          emitPileGroupAtNode(
+            `${i + 1}${j + 1}`,
+            isPerim ? 'Perimeter' : 'Interior',
+            gx,
+            gz,
+            pw,
+            pd,
+            isCorner,
+            isCorner ? 'both' : onEdgeX ? 'x_edge' : 'z_edge',
+            fRebar
+          );
+          continue;
+        }
+
         add('FND-EXC', {
           name: `Excavation Pit F-${i + 1}${j + 1}`,
           discipline: 'Foundation',
@@ -2322,7 +2704,7 @@ export function generateProjectFromSpec(
           floorLevel: -1,
           constructionStage: 1,
           position: [gx, -1.55, gz],
-          dimensions: [excSize, 1.55, excSize],
+          dimensions: [localExcSize, 1.55, localExcSize],
           rotationY: 0,
           material: 'Soil Excavation',
           color: '#8D6E63',
@@ -2334,55 +2716,143 @@ export function generateProjectFromSpec(
           floorLevel: -1,
           constructionStage: 2,
           position: [gx, -1.55, gz],
-          dimensions: [fSize + 0.15, 0.1, fSize + 0.15],
+          dimensions: [localFSize + 0.15, 0.1, localFSize + 0.15],
           rotationY: 0,
           material: 'PCC M10',
           color: '#9CA3AF',
           concreteGrade: 'M10',
         });
         add('FND-FTG', {
-          name: `${spec.foundationType} F-${i + 1}${j + 1}`,
+          name: `${spec.foundationType} ${isPerim ? 'Perimeter ' : ''}F-${i + 1}${j + 1}`,
           discipline: 'Foundation',
           category: 'footing',
           floorLevel: -1,
           constructionStage: 2,
           position: [gx, -1.45, gz],
-          dimensions: [fSize, 0.45, fSize],
+          dimensions: [localFSize, 0.45, localFSize],
           rotationY: 0,
           material: `RCC ${spec.concreteGrade}`,
           color: '#6B7280',
           concreteGrade: spec.concreteGrade,
-          rebarSpec: footingRebar,
+          rebarSpec: fRebar,
         });
         add('FND-PED', {
-          name: `Column Pedestal P-${i + 1}${j + 1}`,
+          name: `${isPerim ? 'Perimeter ' : ''}Column Pedestal P-${i + 1}${j + 1}`,
           discipline: 'Foundation',
           category: 'pedestal',
           floorLevel: -1,
           constructionStage: 3,
           position: [gx, -1.0, gz],
-          dimensions: [colW + 0.08, 1.0, colD + 0.08],
+          dimensions: [pw + 0.08, 1.0, pd + 0.08],
           rotationY: 0,
           material: `RCC ${spec.concreteGrade}`,
           color: '#71717A',
           concreteGrade: spec.concreteGrade,
         });
         add('RBR-FTG', {
-          name: `Footing Steel Mat R-${i + 1}${j + 1}`,
+          name: `${isPerim ? 'Perimeter ' : ''}Footing Steel Mat R-${i + 1}${j + 1}`,
           discipline: 'Reinforcement',
           category: 'rebar_cage',
           floorLevel: -1,
           constructionStage: 2,
           position: [gx, -1.4, gz],
-          dimensions: [fSize - 0.1, 0.35, fSize - 0.1],
+          dimensions: [localFSize - 0.1, 0.35, localFSize - 0.1],
           rotationY: 0,
           material: `${spec.steelGrade} TMT Steel`,
           color: '#B91C1C',
           steelGrade: spec.steelGrade,
-          rebarSpec: footingRebar,
+          rebarSpec: fRebar,
         });
       }
     }
+    // Dedicated footings/pile caps & pedestals for intermediate perimeter RC tie-columns
+    perimeterExtraNodes.forEach((node, idx) => {
+      const pw = node.axis === 'x_edge' ? perimEdgeThick : perimEdgeDepth;
+      const pd = node.axis === 'x_edge' ? perimEdgeDepth : perimEdgeThick;
+      const extraFSize = fSize;
+      const extraExcSize = extraFSize + 0.3;
+      const tag = `PM${idx + 1}`;
+      if (hasPerimDeepPiles) {
+        emitPileGroupAtNode(
+          tag,
+          'Perimeter',
+          node.x,
+          node.z,
+          pw,
+          pd,
+          false,
+          node.axis,
+          perimFootingRebar
+        );
+        return;
+      }
+      add('FND-EXC', {
+        name: `Excavation Pit F-${tag}`,
+        discipline: 'Foundation',
+        category: 'excavation',
+        floorLevel: -1,
+        constructionStage: 1,
+        position: [node.x, -1.55, node.z],
+        dimensions: [extraExcSize, 1.55, extraExcSize],
+        rotationY: 0,
+        material: 'Soil Excavation',
+        color: '#8D6E63',
+      });
+      add('FND-PCC', {
+        name: `PCC Bed F-${tag}`,
+        discipline: 'Foundation',
+        category: 'pcc',
+        floorLevel: -1,
+        constructionStage: 2,
+        position: [node.x, -1.55, node.z],
+        dimensions: [extraFSize + 0.15, 0.1, extraFSize + 0.15],
+        rotationY: 0,
+        material: 'PCC M10',
+        color: '#9CA3AF',
+        concreteGrade: 'M10',
+      });
+      add('FND-FTG', {
+        name: `${spec.foundationType} Perimeter F-${tag}`,
+        discipline: 'Foundation',
+        category: 'footing',
+        floorLevel: -1,
+        constructionStage: 2,
+        position: [node.x, -1.45, node.z],
+        dimensions: [extraFSize, 0.45, extraFSize],
+        rotationY: 0,
+        material: `RCC ${spec.concreteGrade}`,
+        color: '#6B7280',
+        concreteGrade: spec.concreteGrade,
+        rebarSpec: perimFootingRebar,
+      });
+      add('FND-PED', {
+        name: `Perimeter Column Pedestal P-${tag}`,
+        discipline: 'Foundation',
+        category: 'pedestal',
+        floorLevel: -1,
+        constructionStage: 3,
+        position: [node.x, -1.0, node.z],
+        dimensions: [pw + 0.08, 1.0, pd + 0.08],
+        rotationY: 0,
+        material: `RCC ${spec.concreteGrade}`,
+        color: '#71717A',
+        concreteGrade: spec.concreteGrade,
+      });
+      add('RBR-FTG', {
+        name: `Perimeter Footing Steel Mat R-${tag}`,
+        discipline: 'Reinforcement',
+        category: 'rebar_cage',
+        floorLevel: -1,
+        constructionStage: 2,
+        position: [node.x, -1.4, node.z],
+        dimensions: [extraFSize - 0.1, 0.35, extraFSize - 0.1],
+        rotationY: 0,
+        material: `${spec.steelGrade} TMT Steel`,
+        color: '#B91C1C',
+        steelGrade: spec.steelGrade,
+        rebarSpec: perimFootingRebar,
+      });
+    });
   }
 
   add('FND-BFL', {
@@ -2602,41 +3072,93 @@ export function generateProjectFromSpec(
       });
     }
 
-    // 2. COLUMNS & REBAR CAGES (Concealed inside walls for residential unless MEP & Structure mode is active)
+    // 2. COLUMNS & REBAR CAGES (Enhanced reinforced concrete columns along all perimeter grid intersections)
     for (let i = 0; i < gridX.length; i++) {
       for (let j = 0; j < gridZ.length; j++) {
+        const onEdgeX = i === 0 || i === gridX.length - 1;
+        const onEdgeZ = j === 0 || j === gridZ.length - 1;
+        const isPerim = onEdgeX || onEdgeZ;
+        const isCorner = onEdgeX && onEdgeZ;
+        const cw = isCorner ? perimCornerW : isPerim ? (onEdgeX ? perimEdgeThick : perimEdgeDepth) : colW;
+        const cd = isCorner ? perimCornerW : isPerim ? (onEdgeX ? perimEdgeDepth : perimEdgeThick) : colD;
+        const rSpec = isPerim ? perimColRebar : colRebar;
+        const colLabel = isCorner
+          ? `Corner Perimeter RCC Column C${f}-P${i + 1}${j + 1}`
+          : isPerim
+            ? `Perimeter RCC Column C${f}-P${i + 1}${j + 1}`
+            : `RCC Column C${f}-${i + 1}${j + 1}`;
         add('STR-COL', {
-          name: `RCC Column C${f}-${i + 1}${j + 1}`,
+          name: colLabel,
           discipline: 'Structural',
           category: 'column',
           floorLevel: f,
           constructionStage: stageRcc,
           position: [gridX[i], baseY, gridZ[j]],
-          dimensions: [colW, wallH, colD],
+          dimensions: [cw, wallH, cd],
           rotationY: 0,
           material: `RCC ${spec.concreteGrade}`,
-          color: '#475569',
+          color: isPerim ? '#334155' : '#475569',
           concreteGrade: spec.concreteGrade,
-          rebarSpec: colRebar,
+          rebarSpec: rSpec,
           concealed: !largeScale,
+          notes: isPerim
+            ? 'Perimeter grid intersection load-bearing RC column (IS 456 / IS 13920 enhanced confinement)'
+            : undefined,
         });
         add('RBR-COL', {
-          name: `Column Rebar Cage C${f}-${i + 1}${j + 1}`,
+          name: `${isPerim ? 'Perimeter ' : ''}Column Rebar Cage C${f}-${isPerim ? 'P' : ''}${i + 1}${j + 1}`,
           discipline: 'Reinforcement',
           category: 'rebar_cage',
           floorLevel: f,
           constructionStage: stageRcc,
           position: [gridX[i], baseY, gridZ[j]],
-          dimensions: [colW - 0.06, floorH - 0.05, colD - 0.06],
+          dimensions: [cw - 0.06, floorH - 0.05, cd - 0.06],
           rotationY: 0,
           material: `${spec.steelGrade} TMT Bars`,
           color: '#DC2626',
           steelGrade: spec.steelGrade,
-          rebarSpec: colRebar,
+          rebarSpec: rSpec,
           concealed: !largeScale,
         });
       }
     }
+    // Intermediate reinforced concrete columns along long perimeter grid spans (> 4.6m)
+    perimeterExtraNodes.forEach((node, idx) => {
+      const cw = node.axis === 'x_edge' ? perimEdgeThick : perimEdgeDepth;
+      const cd = node.axis === 'x_edge' ? perimEdgeDepth : perimEdgeThick;
+      const tag = `PM${idx + 1}`;
+      add('STR-COL', {
+        name: `Perimeter RC Tie-Column C${f}-${tag}`,
+        discipline: 'Structural',
+        category: 'column',
+        floorLevel: f,
+        constructionStage: stageRcc,
+        position: [node.x, baseY, node.z],
+        dimensions: [cw, wallH, cd],
+        rotationY: 0,
+        material: `RCC ${spec.concreteGrade}`,
+        color: '#334155',
+        concreteGrade: spec.concreteGrade,
+        rebarSpec: perimColRebar,
+        concealed: !largeScale,
+        notes: 'Intermediate perimeter RC load-transfer column (IS 456 / IS 13920 span stiffener)',
+      });
+      add('RBR-COL', {
+        name: `Perimeter Tie-Column Rebar Cage C${f}-${tag}`,
+        discipline: 'Reinforcement',
+        category: 'rebar_cage',
+        floorLevel: f,
+        constructionStage: stageRcc,
+        position: [node.x, baseY, node.z],
+        dimensions: [cw - 0.06, floorH - 0.05, cd - 0.06],
+        rotationY: 0,
+        material: `${spec.steelGrade} TMT Bars`,
+        color: '#DC2626',
+        steelGrade: spec.steelGrade,
+        rebarSpec: perimColRebar,
+        concealed: !largeScale,
+      });
+    });
 
     // 3. CEILING BEAMS (Concealed inside ceiling/wall chases for residential; visible in MEP & Structure mode)
     const beamY = baseY + floorH - 0.42;
@@ -2748,22 +3270,82 @@ export function generateProjectFromSpec(
       extPaint
     );
 
-    // Front wall: handle residential parking recess if ground floor residential
+    // Front wall: handle residential parking recess & recessed main entry foyer alcove on ground floor
     const hasResParking = !largeScale && f === 0 && spec.includeParking && spec.carParkingSlots > 0;
     const parkLeft = spec.residentialZones.parkingSide === 'Front-Left';
     const frontWallZ = hasResParking ? maxZ - bL * 0.26 : maxZ;
 
+    // Shared recessed main entry door alcove (starts door 0.62m inside away from sit-out & elevation)
+    const gfLivSign = parkLeft ? 1 : -1;
+    const gfMainDoorX = Number((bCenterX + gfLivSign * bW * 0.16).toFixed(3));
+    const gfDoorRecess = 0.62;
+    const gfAlcoveW = 1.64;
+    const gfSolidMinX = hasResParking ? (parkLeft ? bCenterX : minX) : minX;
+    const gfSolidMaxX = hasResParking ? (parkLeft ? maxX : bCenterX) : maxX;
+    const gfAlcoveMinX = gfMainDoorX - gfAlcoveW / 2;
+    const gfAlcoveMaxX = gfMainDoorX + gfAlcoveW / 2;
+    const canRecessMainDoor =
+      !largeScale &&
+      f === 0 &&
+      gfAlcoveMinX - gfSolidMinX >= 0.32 &&
+      gfSolidMaxX - gfAlcoveMaxX >= 0.32;
+
     if (hasResParking) {
-      const solidSideX = parkLeft ? bCenterX + bW * 0.25 : bCenterX - bW * 0.25;
       const porchSideX = parkLeft ? bCenterX - bW * 0.25 : bCenterX + bW * 0.25;
-      addWallSegment(
-        'Front Living Facade Wall F0',
-        frontMat,
-        f,
-        [solidSideX, baseY, maxZ],
-        [bW * 0.5, wallH, extWallT],
-        accPaint
-      );
+      if (canRecessMainDoor) {
+        const leftSegW = gfAlcoveMinX - gfSolidMinX;
+        const rightSegW = gfSolidMaxX - gfAlcoveMaxX;
+        addWallSegment(
+          'Front Living Facade Wall F0 Left',
+          frontMat,
+          f,
+          [gfSolidMinX + leftSegW / 2, baseY, maxZ],
+          [leftSegW, wallH, extWallT],
+          accPaint
+        );
+        addWallSegment(
+          'Front Living Facade Wall F0 Right',
+          frontMat,
+          f,
+          [gfAlcoveMaxX + rightSegW / 2, baseY, maxZ],
+          [rightSegW, wallH, extWallT],
+          accPaint
+        );
+        addWallSegment(
+          'Recessed Main Entry Wall F0',
+          frontMat,
+          f,
+          [gfMainDoorX, baseY, maxZ - gfDoorRecess],
+          [gfAlcoveW + extWallT, wallH, extWallT],
+          extPaint
+        );
+        addWallSegment(
+          'Entry Alcove Return Wall Left F0',
+          frontMat,
+          f,
+          [gfAlcoveMinX, baseY, maxZ - gfDoorRecess / 2],
+          [extWallT, wallH, gfDoorRecess],
+          extPaint
+        );
+        addWallSegment(
+          'Entry Alcove Return Wall Right F0',
+          frontMat,
+          f,
+          [gfAlcoveMaxX, baseY, maxZ - gfDoorRecess / 2],
+          [extWallT, wallH, gfDoorRecess],
+          extPaint
+        );
+      } else {
+        const solidSideX = parkLeft ? bCenterX + bW * 0.25 : bCenterX - bW * 0.25;
+        addWallSegment(
+          'Front Living Facade Wall F0',
+          frontMat,
+          f,
+          [solidSideX, baseY, maxZ],
+          [bW * 0.5, wallH, extWallT],
+          accPaint
+        );
+      }
       addWallSegment(
         'Porch Entry Wall F0',
         frontMat,
@@ -2778,6 +3360,49 @@ export function generateProjectFromSpec(
         f,
         [bCenterX, baseY, (maxZ + frontWallZ) / 2],
         [extWallT, wallH, maxZ - frontWallZ],
+        extPaint
+      );
+    } else if (canRecessMainDoor) {
+      const leftSegW = gfAlcoveMinX - gfSolidMinX;
+      const rightSegW = gfSolidMaxX - gfAlcoveMaxX;
+      addWallSegment(
+        'Front Facade Wall F0 Left',
+        frontMat,
+        f,
+        [gfSolidMinX + leftSegW / 2, baseY, maxZ],
+        [leftSegW, wallH, extWallT],
+        accPaint
+      );
+      addWallSegment(
+        'Front Facade Wall F0 Right',
+        frontMat,
+        f,
+        [gfAlcoveMaxX + rightSegW / 2, baseY, maxZ],
+        [rightSegW, wallH, extWallT],
+        accPaint
+      );
+      addWallSegment(
+        'Recessed Main Entry Wall F0',
+        frontMat,
+        f,
+        [gfMainDoorX, baseY, maxZ - gfDoorRecess],
+        [gfAlcoveW + extWallT, wallH, extWallT],
+        extPaint
+      );
+      addWallSegment(
+        'Entry Alcove Return Wall Left F0',
+        frontMat,
+        f,
+        [gfAlcoveMinX, baseY, maxZ - gfDoorRecess / 2],
+        [extWallT, wallH, gfDoorRecess],
+        extPaint
+      );
+      addWallSegment(
+        'Entry Alcove Return Wall Right F0',
+        frontMat,
+        f,
+        [gfAlcoveMaxX, baseY, maxZ - gfDoorRecess / 2],
+        [extWallT, wallH, gfDoorRecess],
         extPaint
       );
     } else {
@@ -5333,6 +5958,8 @@ export function generateProjectFromSpec(
       const hasSteppedTop = footprintStyle === 'stepped_terrace' && f === spec.floorsCount - 1;
       const hasUpperFrontDeck = f > 0 && (spec.includeBalcony || hasCantileverF1 || hasSteppedTop);
 
+      const mainDoorZ =
+        f === 0 && canRecessMainDoor ? Number((maxZ - gfDoorRecess).toFixed(3)) : maxZ;
       if (f === 0 || hasUpperFrontDeck) {
         add('ARC-DOR', {
           name: f === 0 ? 'Main Teakwood Door D1' : `Balcony French Door D${f + 1}`,
@@ -5340,11 +5967,12 @@ export function generateProjectFromSpec(
           category: 'door',
           floorLevel: f,
           constructionStage: 5,
-          position: [mainDoorX, baseY, maxZ],
+          position: [mainDoorX, baseY, mainDoorZ],
           dimensions: [1.2, 2.15, 0.25],
           rotationY: 0,
           material: 'Burma Teak Wood',
           color: trimPaint,
+          notes: f === 0 && canRecessMainDoor ? 'recessed_entry_door' : undefined,
         });
       } else {
         add('ARC-WIN', {
@@ -5468,10 +6096,16 @@ export function generateProjectFromSpec(
         });
       }
 
-      const frontWinX =
+      const rawFrontWinX =
         f === 0
           ? Number((bCenterX + livingSign * Math.min(halfW - 0.85, Math.max(1.5, bW * 0.38))).toFixed(3))
           : Number((bCenterX + svcSign * bW * 0.24).toFixed(3));
+      const frontWinX =
+        f === 0 && canRecessMainDoor
+          ? livingSign > 0
+            ? Number(Math.min(maxX - 0.85, Math.max(rawFrontWinX, gfAlcoveMaxX + 0.85)).toFixed(3))
+            : Number(Math.max(minX + 0.85, Math.min(rawFrontWinX, gfAlcoveMinX - 0.85)).toFixed(3))
+          : rawFrontWinX;
       const rearWinPos: [number, number, number] =
         f === 0
           ? [Number((midX + svcSign * Math.max(0.76, (halfW - bathW) * 0.46)).toFixed(3)), baseY + 0.9, minZ]
@@ -5547,18 +6181,22 @@ export function generateProjectFromSpec(
 
       if (useCurves && !largeScale && footprintStyle !== 'verandah_wrap') {
         if (f === 0) {
+          const porticoBaseY = Number((baseY + 2.32).toFixed(3));
+          const porticoH = Number(Math.max(0.45, wallH - 2.28).toFixed(3));
+          const porticoColOff = Number(Math.min(1.18, Math.max(0.98, bW * 0.11)).toFixed(2));
           add('EXT-PRT', {
             name: 'Curved Arched Entrance Portico',
             discipline: 'Exterior',
             category: 'canopy',
             floorLevel: 0,
             constructionStage: 8,
-            position: [mainDoorX, baseY, maxZ + 0.65],
-            dimensions: [2.25, wallH - 0.12, 1.3],
+            position: [mainDoorX, porticoBaseY, Number((maxZ + 0.65).toFixed(3))],
+            dimensions: [Number((porticoColOff * 2 + 0.32).toFixed(2)), porticoH, 1.3],
             rotationY: 0,
             shapeProfile: 'barrel_vault',
             material: 'RCC Arch + Teak Soffit Louvers',
             color: accPaint,
+            notes: 'overhead_portico_canopy',
           });
           for (const sideSign of [-1, 1]) {
             add('STR-COL', {
@@ -5567,7 +6205,7 @@ export function generateProjectFromSpec(
               category: 'column',
               floorLevel: 0,
               constructionStage: 3,
-              position: [mainDoorX + sideSign * 0.98, 0.04, maxZ + 1.15],
+              position: [Number((mainDoorX + sideSign * porticoColOff).toFixed(3)), 0.04, Number((maxZ + 1.15).toFixed(3))],
               dimensions: [0.24, baseY + wallH - 0.28, 0.24],
               rotationY: 0,
               shapeProfile: 'cylindrical',
@@ -6580,6 +7218,15 @@ export function generateProjectFromSpec(
       const wingW = Math.min(1.65, bW * 0.19);
       const wingX = bCenterX + side * (bW * 0.41);
       if (!largeScale && Math.abs(wingX - resMainDoorXGlobal) < wingW / 2 + 0.65) continue;
+      if (
+        !largeScale &&
+        spec.includeParking &&
+        spec.carParkingSlots > 0 &&
+        ((spec.residentialZones.parkingSide === 'Front-Left' && side < 0) ||
+          (spec.residentialZones.parkingSide === 'Front-Right' && side > 0))
+      ) {
+        continue;
+      }
       add('ARC-WAL', {
         name: `U-Court Projecting ${side < 0 ? 'West' : 'East'} Pavilion`,
         discipline: 'Architectural',
@@ -6618,14 +7265,32 @@ export function generateProjectFromSpec(
       material: 'Garden Turf & Paver Terrace',
       color: '#16A34A',
     });
+    const pergW = Number((bW * 0.36).toFixed(2));
+    const pergX = Number((minX + pergW / 2 + 0.18).toFixed(3));
+    const pergMinX = pergX - pergW / 2;
+    const pergMaxX = pergX + pergW / 2;
+    const frontDoors = elements.filter((e) => e.floorLevel === 0 && e.category === 'door' && Math.abs(e.position[2] - maxZ) < 1.0);
+    const hitsFrontDoor = frontDoors.some(
+      (d) =>
+        Math.min(pergMaxX + 0.35, d.position[0] + d.dimensions[0] / 2) -
+          Math.max(pergMinX - 0.35, d.position[0] - d.dimensions[0] / 2) >
+        0
+    );
+    const finalPergX = hitsFrontDoor ? Number((maxX - pergW / 2 - 0.18).toFixed(3)) : pergX;
+    const finalPergStillHits = frontDoors.some(
+      (d) =>
+        Math.min(finalPergX + pergW / 2 + 0.35, d.position[0] + d.dimensions[0] / 2) -
+          Math.max(finalPergX - pergW / 2 - 0.35, d.position[0] - d.dimensions[0] / 2) >
+        0
+    );
     add('EXT-CNP', {
       name: 'L-Shape Side Pergola Trellis',
       discipline: 'Exterior',
       category: 'canopy',
       floorLevel: 0,
       constructionStage: 8,
-      position: [minX + bW * 0.24, plinthH, maxZ + 1.05],
-      dimensions: [bW * 0.44, floorH - 0.1, 2.0],
+      position: [finalPergX, finalPergStillHits ? plinthH + 2.45 : plinthH, maxZ + 1.05],
+      dimensions: [pergW, finalPergStillHits ? Math.max(0.45, floorH - 2.55) : floorH - 0.1, 2.0],
       rotationY: 0,
       shapeProfile: 'box',
       material: 'MS & Timber L-Wing Pergola',
@@ -6670,14 +7335,21 @@ export function generateProjectFromSpec(
       ? Number((bCenterX - bW * 0.28).toFixed(3))
       : Number((bCenterX + svcSignGlobal * bW * 0.28).toFixed(3));
     const rotundaW = largeScale ? Math.min(3.6, bW * 0.34) : Math.min(2.3, bW * 0.26);
+    const liftAboveParking = !largeScale && spec.includeParking && spec.carParkingSlots > 0 && spec.floorsCount >= 2;
     add('ARC-BAY', {
       name: 'Grand Curved Front Atrium Rotunda',
       discipline: 'Architectural',
       category: 'wall',
-      floorLevel: 0,
+      floorLevel: liftAboveParking ? 1 : 0,
       constructionStage: 5,
-      position: [rotundaX, plinthH, maxZ + 0.9],
-      dimensions: [rotundaW, Math.min(floorH * 1.9, spec.floorsCount * floorH - 0.2), 1.65],
+      position: [rotundaX, liftAboveParking ? plinthH + floorH : plinthH, maxZ + 0.9],
+      dimensions: [
+        rotundaW,
+        liftAboveParking
+          ? Math.max(floorH - 0.15, (spec.floorsCount - 1) * floorH - 0.2)
+          : Math.min(floorH * 1.9, spec.floorsCount * floorH - 0.2),
+        1.65,
+      ],
       rotationY: 0,
       shapeProfile: 'curved_arc',
       material: 'Double-Height Curved Curtain Glass Atrium',
@@ -6797,6 +7469,73 @@ export function generateProjectFromSpec(
       rotationY: 0,
       material: 'Cast Iron + Copper Winding',
       color: '#047857',
+    });
+
+    // Dedicated Electric Water Lifting Motor & DOL Starter Panel on Ground Plinth (clash-verified)
+    const motW = 0.68;
+    const motD = 0.52;
+    const motCandidates: Array<[number, number]> = largeScale
+      ? [
+          [minX - 1.25, minZ + 0.85],
+          [-pHalfW + 1.4, maxZ + 1.0],
+          [pHalfW - 1.4, maxZ + 1.0],
+        ]
+      : [
+          [sumpX + (parkLeft ? -1.05 : 1.05), sumpZ],
+          [sumpX + (parkLeft ? 1.05 : -1.05), sumpZ],
+          [boreX + (boreX > 0 ? -1.0 : 1.0), boreZ],
+          [parkLeft ? pHalfW - 0.85 : -pHalfW + 0.85, pHalfL - 1.15],
+        ];
+    const isSpotClearForEquip = (cx: number, cz: number, ew: number, ed: number) => {
+      const mMinX = cx - ew / 2 - 0.12;
+      const mMaxX = cx + ew / 2 + 0.12;
+      const mMinZ = cz - ed / 2 - 0.12;
+      const mMaxZ = cz + ed / 2 + 0.12;
+      if (mMinX < -pHalfW + 0.25 || mMaxX > pHalfW - 0.25) return false;
+      if (mMinZ < -pHalfL + 0.25 || mMaxZ > pHalfL - 0.28) return false;
+      return !elements.some((ex) => {
+        if (ex.floorLevel !== 0) return false;
+        if (
+          ![
+            'wall',
+            'footing',
+            'car_parking',
+            'borewell',
+            'septic_tank',
+            'tank',
+            'pump',
+            'gate',
+            'compound_wall',
+          ].includes(ex.category)
+        ) {
+          return false;
+        }
+        const exW = ex.dimensions[0] / 2;
+        const exD = ex.dimensions[2] / 2;
+        return (
+          mMaxX > ex.position[0] - exW &&
+          mMinX < ex.position[0] + exW &&
+          mMaxZ > ex.position[2] - exD &&
+          mMinZ < ex.position[2] + exD
+        );
+      });
+    };
+    const [motX, motZ] =
+      motCandidates.find(([cx, cz]) => isSpotClearForEquip(cx, cz, motW, motD)) ??
+      motCandidates[0];
+    add('MEP-MOT', {
+      name: largeScale
+        ? 'Electric Water Lifting Motor (3HP 3-Phase + Starter)'
+        : 'Electric Water Lifting Motor (1.5HP TEFC + DOL Starter)',
+      discipline: 'Electrical',
+      category: 'electric_motor',
+      floorLevel: 0,
+      constructionStage: 6,
+      position: [Number(motX.toFixed(3)), 0, Number(motZ.toFixed(3))],
+      dimensions: [motW, 0.92, motD],
+      rotationY: 0,
+      material: 'TEFC Copper Winding Motor + Cast-Iron Volute + DOL Starter',
+      color: '#0F766E',
     });
     add('MEP-PLM', {
       name: 'Main CPVC Supply Riser',
@@ -6990,20 +7729,94 @@ export function generateProjectFromSpec(
       color: '#1E293B',
     });
 
+    if (spec.includeElectrical) {
+      const ebX =
+        rightPierW >= leftPierW
+          ? Math.min(pHalfW - 0.55, gateMaxX + Math.min(0.65, rightPierW * 0.45))
+          : Math.max(-pHalfW + 0.55, gateMinX - Math.min(0.65, leftPierW * 0.45));
+      const ebZ = pHalfL - 0.42;
+      add('MEP-EBM', {
+        name: largeScale
+          ? 'EB HT/3-Phase Service Meter Board & Pillar'
+          : 'EB 3-Phase Digital Service Meter Board & Pillar',
+        discipline: 'Electrical',
+        category: 'eb_meter',
+        floorLevel: 0,
+        constructionStage: 6,
+        position: [Number(ebX.toFixed(3)), 0, Number(ebZ.toFixed(3))],
+        dimensions: [0.56, 1.55, 0.34],
+        rotationY: 0,
+        material: 'TANGEDCO IP65 CRCA Enclosure + 3-Phase kWh Meter + 63A HRC Cutout',
+        color: '#334155',
+      });
+    }
+
     if (spec.includeParking && spec.carParkingSlots > 0 && !largeScale) {
-      const parkX =
-        spec.residentialZones.parkingSide === 'Front-Left'
-          ? bCenterX - bW * 0.25
-          : bCenterX + bW * 0.25;
-      for (let c = 0; c < Math.min(2, spec.carParkingSlots); c++) {
+      const bayMinX = (parkLeft ? minX : bCenterX) + extWallT / 2 + 0.2;
+      const bayMaxX = (parkLeft ? bCenterX : maxX) - extWallT / 2 - 0.2;
+      const bayW = Math.max(1.9, bayMaxX - bayMinX);
+      const bayCenterX = (bayMinX + bayMaxX) / 2;
+      const porchEntryWall = elements.find(
+        (e) => e.floorLevel === 0 && e.name === 'Porch Entry Wall F0'
+      );
+      const porchBackZ = porchEntryWall
+        ? porchEntryWall.position[2] + porchEntryWall.dimensions[2] / 2
+        : maxZ - bL * 0.26;
+      const availableCarDepth = Math.max(3.6, pHalfL - 0.35 - (porchBackZ + 0.22));
+      const carD = Number(Math.min(4.1, availableCarDepth).toFixed(2));
+      const slots = Math.min(2, spec.carParkingSlots);
+      const carW = Number(
+        (slots === 1 ? Math.min(1.85, bayW - 0.16) : Math.min(1.82, Math.max(1.48, (bayW - 0.56) / 2))).toFixed(2)
+      );
+      const carZ = Number(
+        Math.min(
+          pHalfL - carD / 2 - 0.35,
+          Math.max(porchBackZ + carD / 2 + 0.24, maxZ - 1.0)
+        ).toFixed(3)
+      );
+
+      for (let c = 0; c < slots; c++) {
+        let cx = bayCenterX;
+        let cz = carZ;
+        if (slots === 2) {
+          if (bayW >= carW * 2 + 0.44) {
+            // Two cars fit cleanly side-by-side strictly inside the open porch bay
+            const sideGap = (bayW - carW * 2) / 3;
+            cx = c === 0 ? bayMinX + sideGap + carW / 2 : bayMaxX - sideGap - carW / 2;
+            // Keep Car #1 as close to gateX as allowed inside the bay
+            if (c === 0 && Math.abs(cx - gateX) > 0.32 && bayW >= carW * 2 + 0.28) {
+              const innerDir = parkLeft ? 1 : -1;
+              const ideal1 = Math.max(bayMinX + carW / 2 + 0.08, Math.min(bayMaxX - carW / 2 - 0.08, gateX));
+              const cand2 = ideal1 + innerDir * (carW + 0.26);
+              if (cand2 - carW / 2 >= bayMinX + 0.04 && cand2 + carW / 2 <= bayMaxX - 0.04) {
+                cx = ideal1;
+              }
+            }
+          } else {
+            // Narrow porch: Car #1 stays aligned with gate inside bay, Car #2 shifts outward/tandem clear of divider wall
+            const outDir = parkLeft ? -1 : 1;
+            if (c === 1) {
+              const outCandX = bayCenterX + outDir * (carW + 0.26);
+              const tandemZ = carZ + carD + 0.35;
+              if (outCandX - carW / 2 >= -pHalfW + 0.32 && outCandX + carW / 2 <= pHalfW - 0.32) {
+                cx = outCandX;
+              } else if (tandemZ + carD / 2 <= pHalfL - 0.28) {
+                cz = tandemZ;
+              } else {
+                const gap = Math.max(0.14, (bayW - carW * 2) / 3);
+                cx = bayCenterX + outDir * (carW / 2 + gap / 2);
+              }
+            }
+          }
+        }
         add('EXT-PRK', {
           name: `Parked Car #${c + 1}`,
           discipline: 'Exterior',
           category: 'car_parking',
           floorLevel: 0,
           constructionStage: 8,
-          position: [parkX + c * 2.1, 0.04, maxZ - 1.0],
-          dimensions: [1.85, 1.55, 4.15],
+          position: [Number(cx.toFixed(3)), 0.04, Number(cz.toFixed(3))],
+          dimensions: [carW, 1.55, carD],
           rotationY: 0,
           material: 'Vehicle Reference Volume',
           color: c === 0 ? '#2563EB' : '#475569',
@@ -7166,6 +7979,215 @@ export function generateProjectFromSpec(
     rm.id = candidate;
     seenRoomIds.add(candidate);
   }
+
+  // ==========================================================
+  // V2 FALSE CEILING & ARCHITECTURAL ELEVATION UPGRADE PASS
+  // Applied uniformly across all 30 existing presets & 6 Real New Houses
+  // ==========================================================
+  {
+    const ceilingV2 = resolveCeilingStyle(spec);
+    const elevV2 = resolveElevationStyle(spec);
+    const cMeta = getCeilingStyleMeta(ceilingV2);
+    const eMeta = getElevationStyleMeta(elevV2);
+
+    // 1. Upgrade every existing ceiling_pop to its v2 false ceiling style
+    for (const el of elements) {
+      if (el.category !== 'ceiling_pop') continue;
+      const oldH = el.dimensions[1];
+      const nextH = Number(Math.max(oldH, 0.14).toFixed(3));
+      const deltaH = nextH - oldH;
+      el.dimensions = [el.dimensions[0], nextH, el.dimensions[2]];
+      el.position = [el.position[0], Number((el.position[1] - deltaH).toFixed(3)), el.position[2]];
+      if (!el.material.startsWith(cMeta.label)) {
+        el.material = `${cMeta.label} — ${el.material}`;
+      }
+      el.notes = tagCeilingNotes(el.notes, ceilingV2);
+      if (ceilingV2 === 'slat_baffle') el.color = '#334155';
+      else if (ceilingV2 === 'vaulted_rafter') el.color = '#F5EFE6';
+      else if (ceilingV2 === 'acoustic_baffle') el.color = '#E2E8F0';
+      else if (ceilingV2 === 'curved_wave') el.color = '#F8FAFC';
+    }
+
+    // 2. Tag every existing facade_louver with its v2 elevation style
+    for (const el of elements) {
+      if (el.category !== 'facade_louver') continue;
+      if (!el.material.startsWith(eMeta.label)) {
+        el.material = `${eMeta.label} — ${el.material}`;
+      }
+      el.notes = tagElevationNotes(el.notes, elevV2);
+    }
+
+    // 3. Helpers to guarantee zero obstruction of doors & windows on the same floor
+    const trackedDoors = elements.filter((e) => e.category === 'door');
+    const trackedWindows = elements.filter((e) => e.category === 'window');
+    const isOpeningClear = (
+      floorLvl: number,
+      cx: number,
+      cw: number,
+      cz: number,
+      cd: number,
+      checkWindows: boolean
+    ): boolean => {
+      for (const dr of trackedDoors) {
+        if (dr.floorLevel !== floorLvl) continue;
+        const ox =
+          Math.min(dr.position[0] + dr.dimensions[0] / 2 + 0.24, cx + cw / 2) -
+          Math.max(dr.position[0] - dr.dimensions[0] / 2 - 0.24, cx - cw / 2);
+        const oz =
+          Math.min(dr.position[2] + dr.dimensions[2] / 2 + 0.54, cz + cd / 2) -
+          Math.max(dr.position[2] - dr.dimensions[2] / 2 - 0.54, cz - cd / 2);
+        if (ox > 0.01 && oz > 0.01) return false;
+      }
+      if (checkWindows) {
+        for (const wn of trackedWindows) {
+          if (wn.floorLevel !== floorLvl) continue;
+          const ox =
+            Math.min(wn.position[0] + wn.dimensions[0] / 2 + 0.14, cx + cw / 2) -
+            Math.max(wn.position[0] - wn.dimensions[0] / 2 - 0.14, cx - cw / 2);
+          const oz =
+            Math.min(wn.position[2] + wn.dimensions[2] / 2 + 0.42, cz + cd / 2) -
+            Math.max(wn.position[2] - wn.dimensions[2] / 2 - 0.42, cz - cd / 2);
+          if (ox > 0.01 && oz > 0.01) return false;
+        }
+      }
+      return true;
+    };
+
+    // Anchor strictly to the building's true rectangular exterior wall face (never rotated bays or pavilions)
+    const eMinX = minX;
+    const eMaxX = maxX;
+    const eMaxZ = maxZ;
+    const eMinZ = minZ;
+    const eWidth = Math.max(4.0, eMaxX - eMinX);
+    const eCenterX = (eMinX + eMaxX) / 2;
+
+    const elevPalette: Record<typeof elevV2, { primary: string; trim: string }> = {
+      fluted_brise_soleil: { primary: '#92400E', trim: '#1E293B' },
+      floating_frame_portal: { primary: accPaint || '#334155', trim: '#0F172A' },
+      heritage_jaali_arch: { primary: '#B45339', trim: '#78350F' },
+      diagonal_kinetic_fins: { primary: winFramePaint || '#1E293B', trim: '#475569' },
+      curtain_diagrid_glass: { primary: '#0F172A', trim: '#38BDF8' },
+      tropical_breezeblock: { primary: '#C2410C', trim: '#7C2D12' },
+    };
+    const eColors = elevPalette[elevV2];
+
+    if (spec.includeExterior) {
+      // A. Add front-elevation vertical architectural feature screen flush on the main facade wall
+      const upperFloor = spec.floorsCount >= 2 ? 1 : 0;
+      const featureH = Number(Math.max(1.75, floorH - 0.36).toFixed(2));
+      const featureY = Number((plinthH + upperFloor * floorH + 0.06).toFixed(3));
+      const featureW = Number(Math.min(1.65, Math.max(1.05, eWidth * 0.17)).toFixed(2));
+      const featureD = elevV2 === 'floating_frame_portal' ? 0.3 : elevV2 === 'tropical_breezeblock' ? 0.24 : 0.18;
+      const featureZ = Number((eMaxZ + 0.08 + featureD / 2).toFixed(3));
+
+      const existingFrontLouvers = elements.filter(
+        (e) => e.category === 'facade_louver' && Math.abs(e.position[2] - eMaxZ) < 1.0
+      );
+      const candXs = [
+        eMinX + featureW * 0.52 + 0.08,
+        eMaxX - featureW * 0.52 - 0.08,
+        eCenterX + eWidth * 0.31,
+        eCenterX - eWidth * 0.31,
+      ];
+      let addedFeature = false;
+      for (const cx of candXs) {
+        const rx = Number(cx.toFixed(3));
+        const tooCloseToExisting = existingFrontLouvers.some(
+          (l) => Math.abs(l.position[0] - rx) < featureW * 0.9 && l.floorLevel === upperFloor
+        );
+        if (tooCloseToExisting) continue;
+        if (!isOpeningClear(upperFloor, rx, featureW, featureZ, featureD, true)) continue;
+        add('EXT-ELV', {
+          name: `V2 Elevation Feature — ${eMeta.shortLabel}`,
+          discipline: 'Exterior',
+          category: 'facade_louver',
+          floorLevel: upperFloor,
+          constructionStage: 8,
+          position: [rx, featureY, featureZ],
+          dimensions: [featureW, featureH, featureD],
+          rotationY: 0,
+          material: `${eMeta.label} — Architectural Elevation Assembly`,
+          color: eColors.primary,
+          notes: tagElevationNotes(`v2_feature_panel`, elevV2),
+        });
+        addedFeature = true;
+        break;
+      }
+
+      // B. Sleek horizontal eyebrow cornice bands flush with the true front facade slab edges
+      const bandW = Number((eWidth + 0.16).toFixed(2));
+      const bandD = elevV2 === 'floating_frame_portal' ? 0.52 : 0.38;
+      const bandLevels = spec.floorsCount >= 2 ? [1, Math.min(spec.floorsCount, 2)] : [1];
+      const uniqLevels = Array.from(new Set(bandLevels)).filter((lvl) => lvl <= spec.floorsCount);
+      for (const lvl of uniqLevels) {
+        const bandY = Number((plinthH + lvl * floorH - 0.16).toFixed(3));
+        add('EXT-ELV', {
+          name: `V2 Elevation Cornice Band F${lvl} (${eMeta.shortLabel})`,
+          discipline: 'Exterior',
+          category: 'canopy',
+          floorLevel: Math.max(0, lvl - 1),
+          constructionStage: 8,
+          position: [Number(eCenterX.toFixed(3)), bandY, Number((eMaxZ + bandD / 2 + 0.04).toFixed(3))],
+          dimensions: [bandW, 0.2, bandD],
+          rotationY: 0,
+          material: `${eMeta.label} — Cantilevered Facade Cornice & LED Soffit`,
+          color: eColors.trim,
+          notes: tagElevationNotes('v2_cornice_band', elevV2),
+        });
+      }
+
+      // C. Side elevation privacy screen strictly flush against right/left exterior wall & clear of windows
+      if (!largeScale && addedFeature) {
+        const sideH = Number(Math.max(1.6, floorH - 0.42).toFixed(2));
+        const sideY = Number((plinthH + upperFloor * floorH + 0.1).toFixed(3));
+        const sideCandidatesZ = [
+          eMaxZ - 1.6,
+          eMinZ + (eMaxZ - eMinZ) * 0.72,
+          eMinZ + (eMaxZ - eMinZ) * 0.26,
+        ];
+        const sideX = Number((eMaxX + 0.14).toFixed(3));
+        for (const szRaw of sideCandidatesZ) {
+          const sideZ = Number(szRaw.toFixed(3));
+          // Avoid overlapping any curved side rotunda bay
+          const hitsBay = elements.some(
+            (e) =>
+              e.name.toLowerCase().includes('rotunda bay') &&
+              e.floorLevel === upperFloor &&
+              Math.abs(e.position[2] - sideZ) < 2.2
+          );
+          if (hitsBay) continue;
+          if (!isOpeningClear(upperFloor, sideX, 0.36, sideZ, 1.35, true)) continue;
+          add('EXT-ELV', {
+            name: `V2 Side Elevation Screen — ${eMeta.shortLabel}`,
+            discipline: 'Exterior',
+            category: 'facade_louver',
+            floorLevel: upperFloor,
+            constructionStage: 8,
+            position: [sideX, sideY, sideZ],
+            dimensions: [1.3, sideH, 0.18],
+            rotationY: Math.PI / 2,
+            material: `${eMeta.label} — Side Facade Privacy Screen`,
+            color: eColors.primary,
+            notes: tagElevationNotes('v2_side_screen', elevV2),
+          });
+          break;
+        }
+      }
+    }
+  }
+
+  applyResidentialShowcasePass({
+    spec,
+    elements,
+    rooms,
+    minX,
+    maxX,
+    minZ,
+    maxZ,
+    plinthH,
+    floorH,
+    add,
+  });
 
   carveStairwellSlabCutouts(elements, spec.floorsCount, spec.includeTerrace);
 

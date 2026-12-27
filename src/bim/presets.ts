@@ -8,8 +8,26 @@ import type {
 } from './types';
 import { createDefaultIndustrialCampus } from './industrialCampus';
 import { feetToMeters } from './units';
+import {
+  PRESET_DESIGN_V2_MAP,
+  REAL_NEW_HOUSE_DEFS,
+  type CeilingVersionStyle,
+  type ElevationVersionStyle,
+} from './ceilingElevationEngine';
+import {
+  TEN_NEW_SHOWCASE_HOUSES,
+  type UnderStairIdeaId,
+} from './showcaseHouseEngine';
+import { TEN_NEW_TRENDING_HOUSES } from './trendingHousesEngine';
+import { FIVE_NEW_SOUTH_INDIA_HOUSES } from './southIndiaHousesEngine';
+import { ELEVATION_NEW_HOUSE_PRESETS } from './elevationHousesEngine';
 
 export type PresetCategory =
+  | 'Elevation Models'
+  | 'South India Low-Cost (v5)'
+  | 'Trending Houses (v4)'
+  | 'Showcase Houses (v3)'
+  | 'Real New Houses (v2)'
   | 'Houses & Villas'
   | 'Apartments'
   | 'Hospitals & Clinics'
@@ -44,10 +62,14 @@ export interface BuildingModelPreset {
   concreteGrade: 'M20' | 'M25' | 'M30';
   steelGrade: 'Fe500' | 'Fe550';
   foundationType: 'Isolated Footing' | 'Combined Footing' | 'Raft Foundation' | 'Pile Foundation';
+  soilCondition?: 'Standard Soil' | 'Soft Soil';
   location: string;
   industrialClusterCount?: number;
   machineBayEnabled?: boolean;
   machineName?: string;
+  ceilingStyle?: CeilingVersionStyle;
+  elevationStyle?: ElevationVersionStyle;
+  underStairIdea?: UnderStairIdeaId;
 }
 
 export const BUILDING_MODEL_PRESETS: BuildingModelPreset[] = [
@@ -1012,8 +1034,13 @@ export function buildSpecFromPreset(
     steelGrade: preset.steelGrade,
     wallMaterial: preset.wallMaterial,
     foundationType: preset.foundationType,
+    soilCondition:
+      preset.soilCondition ??
+      (preset.foundationType === 'Pile Foundation' ? 'Soft Soil' : 'Standard Soil'),
     roofStyle: preset.roofStyle,
     archCurveStyle: preset.archCurveStyle,
+    ceilingStyle: preset.ceilingStyle ?? PRESET_DESIGN_V2_MAP[preset.id]?.ceilingStyle,
+    elevationStyle: preset.elevationStyle ?? PRESET_DESIGN_V2_MAP[preset.id]?.elevationStyle,
     exteriorPaintColor: preset.exteriorPaintColor,
     interiorPaintColor: preset.interiorPaintColor,
     accentPaintColor: preset.accentPaintColor,
@@ -1063,3 +1090,170 @@ export function buildSpecFromPreset(
     exteriorTier: industrial ? undefined : 'Normal',
   };
 }
+
+/**
+ * 6 Brand-New Real Architectural Houses (v2 Signature Collection)
+ * Displayed alongside the 30 upgraded house/building presets in the Models Gallery.
+ */
+export const REAL_NEW_HOUSE_PRESETS: BuildingModelPreset[] = REAL_NEW_HOUSE_DEFS.map((d) => ({
+  id: d.id,
+  name: d.name,
+  category: 'Real New Houses (v2)',
+  buildingType: d.buildingType,
+  tagline: d.tagline,
+  footprintStyle: d.footprintStyle ?? 'rect',
+  facadeStyle: d.facadeStyle,
+  roofStyle: d.roofStyle,
+  archCurveStyle: d.archCurveStyle,
+  plotWidthFt: d.plotWidthFt,
+  plotLengthFt: d.plotLengthFt,
+  floorsCount: d.floorsCount,
+  floorHeightM: d.floorHeightM,
+  bedrooms: d.bedrooms,
+  bathrooms: d.bathrooms,
+  carParkingSlots: d.carParkingSlots,
+  exteriorPaintColor: d.exteriorPaintColor,
+  interiorPaintColor: d.interiorPaintColor,
+  accentPaintColor: d.accentPaintColor,
+  roofPaintColor: d.roofPaintColor,
+  trimDoorColor: d.trimDoorColor,
+  compoundWallColor: d.compoundWallColor,
+  windowFrameColor: d.windowFrameColor,
+  wallMaterial: d.wallMaterial,
+  concreteGrade: d.concreteGrade,
+  steelGrade: d.steelGrade,
+  foundationType: d.foundationType,
+  location: d.location,
+  ceilingStyle: d.ceilingStyle,
+  elevationStyle: d.elevationStyle,
+}));
+
+/**
+ * 10 Brand-New Real Architectural Showcase Houses (v3 Collection)
+ * Every house ships with showcase unit, unique under-staircase innovation,
+ * sit-out slab + grill, waterproofing, wardrobes, switchboards/photo points,
+ * realistic floor/toilet tiles & compound-interior play area.
+ */
+export const SHOWCASE_NEW_HOUSE_PRESETS: BuildingModelPreset[] = TEN_NEW_SHOWCASE_HOUSES.map((d) => ({
+  id: d.id,
+  name: d.name,
+  category: 'Showcase Houses (v3)',
+  buildingType: d.buildingType,
+  tagline: d.tagline,
+  footprintStyle: d.footprintStyle ?? 'rect',
+  facadeStyle: d.facadeStyle,
+  roofStyle: d.roofStyle,
+  archCurveStyle: d.archCurveStyle,
+  plotWidthFt: d.plotWidthFt,
+  plotLengthFt: d.plotLengthFt,
+  floorsCount: d.floorsCount,
+  floorHeightM: d.floorHeightM,
+  bedrooms: d.bedrooms,
+  bathrooms: d.bathrooms,
+  carParkingSlots: d.carParkingSlots,
+  exteriorPaintColor: d.exteriorPaintColor,
+  interiorPaintColor: d.interiorPaintColor,
+  accentPaintColor: d.accentPaintColor,
+  roofPaintColor: d.roofPaintColor,
+  trimDoorColor: d.trimDoorColor,
+  compoundWallColor: d.compoundWallColor,
+  windowFrameColor: d.windowFrameColor,
+  wallMaterial: d.wallMaterial,
+  concreteGrade: d.concreteGrade,
+  steelGrade: d.steelGrade,
+  foundationType: d.foundationType,
+  location: d.location,
+  ceilingStyle: d.ceilingStyle,
+  elevationStyle: d.elevationStyle,
+  underStairIdea: d.underStairIdea,
+}));
+
+/**
+ * 10 Trending New Architectural House Models (v4 Collection)
+ * 2025-2026 trending residential archetypes with full showcase features,
+ * innovative under-stair fit-outs, waterproofing, wardrobes & play areas.
+ */
+export const TRENDING_NEW_HOUSE_PRESETS: BuildingModelPreset[] = TEN_NEW_TRENDING_HOUSES.map((d) => ({
+  id: d.id,
+  name: d.name,
+  category: 'Trending Houses (v4)',
+  buildingType: d.buildingType,
+  tagline: d.tagline,
+  footprintStyle: d.footprintStyle ?? 'rect',
+  facadeStyle: d.facadeStyle,
+  roofStyle: d.roofStyle,
+  archCurveStyle: d.archCurveStyle,
+  plotWidthFt: d.plotWidthFt,
+  plotLengthFt: d.plotLengthFt,
+  floorsCount: d.floorsCount,
+  floorHeightM: d.floorHeightM,
+  bedrooms: d.bedrooms,
+  bathrooms: d.bathrooms,
+  carParkingSlots: d.carParkingSlots,
+  exteriorPaintColor: d.exteriorPaintColor,
+  interiorPaintColor: d.interiorPaintColor,
+  accentPaintColor: d.accentPaintColor,
+  roofPaintColor: d.roofPaintColor,
+  trimDoorColor: d.trimDoorColor,
+  compoundWallColor: d.compoundWallColor,
+  windowFrameColor: d.windowFrameColor,
+  wallMaterial: d.wallMaterial,
+  concreteGrade: d.concreteGrade,
+  steelGrade: d.steelGrade,
+  foundationType: d.foundationType,
+  location: d.location,
+  ceilingStyle: d.ceilingStyle,
+  elevationStyle: d.elevationStyle,
+  underStairIdea: d.underStairIdea,
+}));
+
+/**
+ * 5 Reality South India (Tamil Nadu & Kerala) Low-Cost Rich Elevation & Ceiling Models (v5)
+ * Includes rounded rotunda designs, soft-soil deep bored perimeter piles, exposed rat-trap
+ * masonry, filler-slab ceilings, attached rear external bathroom + outdoor wash bay with MEP.
+ */
+export const SOUTH_INDIA_INNOVATION_PRESETS: BuildingModelPreset[] = FIVE_NEW_SOUTH_INDIA_HOUSES.map((d) => ({
+  id: d.id,
+  name: d.name,
+  category: 'South India Low-Cost (v5)',
+  buildingType: d.buildingType,
+  tagline: d.tagline,
+  footprintStyle: d.footprintStyle ?? 'rect',
+  facadeStyle: d.facadeStyle,
+  roofStyle: d.roofStyle,
+  archCurveStyle: d.archCurveStyle,
+  plotWidthFt: d.plotWidthFt,
+  plotLengthFt: d.plotLengthFt,
+  floorsCount: d.floorsCount,
+  floorHeightM: d.floorHeightM,
+  bedrooms: d.bedrooms,
+  bathrooms: d.bathrooms,
+  carParkingSlots: d.carParkingSlots,
+  exteriorPaintColor: d.exteriorPaintColor,
+  interiorPaintColor: d.interiorPaintColor,
+  accentPaintColor: d.accentPaintColor,
+  roofPaintColor: d.roofPaintColor,
+  trimDoorColor: d.trimDoorColor,
+  compoundWallColor: d.compoundWallColor,
+  windowFrameColor: d.windowFrameColor,
+  wallMaterial: d.wallMaterial,
+  concreteGrade: d.concreteGrade,
+  steelGrade: d.steelGrade,
+  foundationType: d.foundationType,
+  soilCondition: d.soilCondition,
+  location: d.location,
+  ceilingStyle: d.ceilingStyle,
+  elevationStyle: d.elevationStyle,
+  underStairIdea: d.underStairIdea,
+}));
+
+export { ELEVATION_NEW_HOUSE_PRESETS };
+
+export const ALL_BUILDING_PRESETS: BuildingModelPreset[] = [
+  ...ELEVATION_NEW_HOUSE_PRESETS,
+  ...SOUTH_INDIA_INNOVATION_PRESETS,
+  ...TRENDING_NEW_HOUSE_PRESETS,
+  ...SHOWCASE_NEW_HOUSE_PRESETS,
+  ...REAL_NEW_HOUSE_PRESETS,
+  ...BUILDING_MODEL_PRESETS,
+];
