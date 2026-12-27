@@ -26,6 +26,7 @@ import {
   tagElevationNotes,
 } from './ceilingElevationEngine';
 import { applyResidentialShowcasePass } from './showcaseHouseEngine';
+import { applyElevationModelsAndLightingPass } from './elevationHousesEngine';
 
 export function isLargeScaleBuilding(type: BuildingType): boolean {
   return (
@@ -8186,6 +8187,20 @@ export function generateProjectFromSpec(
     maxZ,
     plinthH,
     floorH,
+    add,
+  });
+
+  applyElevationModelsAndLightingPass({
+    spec,
+    elements,
+    minX,
+    maxX,
+    minZ,
+    maxZ,
+    plinthH,
+    floorH,
+    pHalfW: plotW / 2,
+    pHalfL: plotL / 2,
     add,
   });
 

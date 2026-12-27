@@ -34,7 +34,10 @@ import {
   buildSpecFromPreset,
   type PresetCategory,
 } from '../bim/presets';
-import { ELEVATION_HOUSE_GALLERY } from '../bim/elevationHousesEngine';
+import {
+  ELEVATION_HOUSE_GALLERY,
+  ELEVATION_UNDER_STAIR_MAP,
+} from '../bim/elevationHousesEngine';
 import {
   CEILING_VERSION_STYLES,
   ELEVATION_VERSION_STYLES,
@@ -223,7 +226,7 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
             }`}
           >
             <Building2 className="w-3.5 h-3.5" />
-            {ALL_BUILDING_PRESETS.length} Models (v5)
+            {ALL_BUILDING_PRESETS.length} Models (v6)
           </button>
           <button
             type="button"
@@ -310,10 +313,10 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-bold text-slate-900">
-                    {SOUTH_INDIA_INNOVATION_PRESETS.length} South India (v5) + {TRENDING_NEW_HOUSE_PRESETS.length} Trending (v4) + {SHOWCASE_NEW_HOUSE_PRESETS.length} Showcase (v3) + {REAL_NEW_HOUSE_PRESETS.length} Real (v2) + {BUILDING_MODEL_PRESETS.length} Base
+                    {ELEVATION_NEW_HOUSE_PRESETS.length} Elevation (v6) + {SOUTH_INDIA_INNOVATION_PRESETS.length} South India (v5) + {TRENDING_NEW_HOUSE_PRESETS.length} Trending (v4) + {SHOWCASE_NEW_HOUSE_PRESETS.length} Showcase (v3) + {REAL_NEW_HOUSE_PRESETS.length} Real (v2) + {BUILDING_MODEL_PRESETS.length} Base
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    Every house includes a living showcase, under-stair fit-out, sit-out slab &amp; grill, roof &amp; toilet waterproofing, bedroom wardrobes, switchboards, photo frames, real floor/dado tiles, plus an attached rear external bathroom &amp; outdoor wash bay with full MEP.
+                    Every house includes photo-grade external lighting (up-down sconces, gate lanterns, ground uplighters), top lighting (soffit puck spots &amp; fascia LED glow strips), full MEP, living showcase, under-stair fit-out, waterproofing &amp; complete BOQ.
                   </div>
                 </div>
               </div>
@@ -322,6 +325,7 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                 {(
                   [
                     'All',
+                    'Elevation Models',
                     'South India Low-Cost (v5)',
                     'Trending Houses (v4)',
                     'Showcase Houses (v3)',
@@ -333,6 +337,7 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                     'Civic & Industrial',
                   ] as const
                 ).map((cat) => {
+                  const isElevCat = cat === 'Elevation Models';
                   const isSouthIndiaCat = cat === 'South India Low-Cost (v5)';
                   const isTrendingCat = cat === 'Trending Houses (v4)';
                   const isShowcaseCat = cat === 'Showcase Houses (v3)';
@@ -346,37 +351,43 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                       key={cat}
                       type="button"
                       data-testid={
-                        isSouthIndiaCat
-                          ? 'filter-south-india-houses'
-                          : isTrendingCat
-                            ? 'filter-trending-houses'
-                            : isShowcaseCat
-                              ? 'filter-showcase-houses'
-                              : isNewCat
-                                ? 'filter-real-new-houses'
-                                : undefined
+                        isElevCat
+                          ? 'filter-elevation-models'
+                          : isSouthIndiaCat
+                            ? 'filter-south-india-houses'
+                            : isTrendingCat
+                              ? 'filter-trending-houses'
+                              : isShowcaseCat
+                                ? 'filter-showcase-houses'
+                                : isNewCat
+                                  ? 'filter-real-new-houses'
+                                  : undefined
                       }
                       onClick={() => setPresetCategory(cat)}
                       className={`px-2.5 py-1 rounded text-xs font-medium border transition-colors ${
                         presetCategory === cat
-                          ? isSouthIndiaCat
-                            ? 'bg-teal-700 text-white border-teal-700'
-                            : isTrendingCat
-                              ? 'bg-rose-700 text-white border-rose-700'
-                              : isShowcaseCat
-                                ? 'bg-amber-700 text-white border-amber-700'
-                                : isNewCat
-                                  ? 'bg-emerald-700 text-white border-emerald-700'
-                                  : 'bg-slate-900 text-white border-slate-900'
-                          : isSouthIndiaCat
-                            ? 'bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100'
-                            : isTrendingCat
-                              ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
-                              : isShowcaseCat
-                                ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                                : isNewCat
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
-                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
+                          ? isElevCat
+                            ? 'bg-indigo-700 text-white border-indigo-700'
+                            : isSouthIndiaCat
+                              ? 'bg-teal-700 text-white border-teal-700'
+                              : isTrendingCat
+                                ? 'bg-rose-700 text-white border-rose-700'
+                                : isShowcaseCat
+                                  ? 'bg-amber-700 text-white border-amber-700'
+                                  : isNewCat
+                                    ? 'bg-emerald-700 text-white border-emerald-700'
+                                    : 'bg-slate-900 text-white border-slate-900'
+                          : isElevCat
+                            ? 'bg-indigo-50 text-indigo-900 border-indigo-300 hover:bg-indigo-100'
+                            : isSouthIndiaCat
+                              ? 'bg-teal-50 text-teal-900 border-teal-300 hover:bg-teal-100'
+                              : isTrendingCat
+                                ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'
+                                : isShowcaseCat
+                                  ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                                  : isNewCat
+                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
                       }`}
                     >
                       {cat === 'All' ? `All (${count})` : `${cat} (${count})`}
@@ -403,6 +414,7 @@ export const BuildingStudioModal: React.FC<BuildingStudioModalProps> = ({
                   const eMeta = getElevationStyleMeta(eStyle);
                   const stairId =
                     preset.underStairIdea ??
+                    ELEVATION_UNDER_STAIR_MAP[preset.id] ??
                     SOUTH_INDIA_UNDER_STAIR_MAP[preset.id] ??
                     TRENDING_UNDER_STAIR_MAP[preset.id] ??
                     SHOWCASE_UNDER_STAIR_MAP[preset.id];

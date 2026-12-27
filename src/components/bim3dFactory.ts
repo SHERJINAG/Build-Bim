@@ -3506,7 +3506,20 @@ export function buildBimElementMesh(
       } else if (lowerName.includes('fascia') || lowerName.includes('strip')) {
         // Continuous Warm LED Fascia Glow Strip
         addBox(w, 0.035, 0.035, 0, 0, 0, bodyMat, false);
-        addBox(w, 0.022, 0.022, 0, -0.008, 0.01, glowMat, false);
+        addBox(w, 0.024, 0.024, 0, -0.008, 0.01, glowMat, false);
+        if (isLit) {
+          const stripHaloMat = new THREE.MeshBasicMaterial({
+            color: new THREE.Color(nightMode ? '#FDE047' : '#FEF08A'),
+            transparent: true,
+            opacity: nightMode ? 0.28 : 0.14,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            blending: THREE.AdditiveBlending,
+          });
+          const haloCurtain = new THREE.Mesh(new THREE.PlaneGeometry(w, nightMode ? 0.56 : 0.34), stripHaloMat);
+          haloCurtain.position.set(0, nightMode ? -0.28 : -0.17, 0.018);
+          group.add(haloCurtain);
+        }
       } else if (lowerName.includes('lantern') || lowerName.includes('pier')) {
         // Compound Gate Pier Cube Lantern
         addBox(0.24, 0.03, 0.24, 0, 0.015, 0, bodyMat, false);
@@ -3519,6 +3532,18 @@ export function buildBimElementMesh(
         cap.position.set(0, 0.28, 0);
         cap.rotation.y = Math.PI / 4;
         group.add(cap);
+        if (isLit) {
+          const lanternAuraMat = new THREE.MeshBasicMaterial({
+            color: new THREE.Color(nightMode ? '#FDE047' : '#FEF08A'),
+            transparent: true,
+            opacity: nightMode ? 0.26 : 0.12,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+          });
+          const aura = new THREE.Mesh(new THREE.SphereGeometry(nightMode ? 0.34 : 0.24, 14, 12), lanternAuraMat);
+          aura.position.set(0, 0.14, 0);
+          group.add(aura);
+        }
       } else if (lowerName.includes('uplighter')) {
         // Ground Inset Brass Well Uplighter
         const brassBezel = makeMat('#B45309', { roughness: 0.22, metalness: 0.85 });
@@ -3555,20 +3580,17 @@ export function buildBimElementMesh(
       const isWall = el.category === 'wall' || el.category === 'parapet';
       const isUpperSlab = el.category === 'slab' && (el.floorLevel >= 1 || el.floorLevel === 99);
       const isTranslucentXray = xrayStructural && (isWall || isUpperSlab);
-      const isLgt = el.category === 'light_fixture';
       const isMatteWall = isWall && !el.name.toLowerCase().includes('curtain');
-      const mat = makeMat(isLgt && !dev.lightsOn ? '#CBD5E1' : el.color, {
-        roughness: isLgt ? 0.2 : isStruct ? 0.88 : isMatteWall ? 0.9 : 0.72,
+      const mat = makeMat(el.color, {
+        roughness: isStruct ? 0.88 : isMatteWall ? 0.9 : 0.72,
         metalness: el.category === 'db_panel' ? 0.65 : el.category === 'column' ? 0.04 : 0.03,
         bumpMap: isWall ? textures.plasterBump : isStruct ? textures.concreteBump : undefined,
         bumpScale: isWall ? 0.012 : 0.02,
         roughnessMap: isStruct ? textures.concreteRough : undefined,
-        envMapIntensity: isLgt ? 1.0 : isStruct || isMatteWall ? 0.45 : 0.72,
+        envMapIntensity: isStruct || isMatteWall ? 0.45 : 0.72,
         transparent: isTranslucentXray,
         opacity: xrayStructural && isWall ? 0.22 : xrayStructural && isUpperSlab ? 0.34 : 1.0,
         depthWrite: !isTranslucentXray,
-        emissive: isLgt ? '#FEF08A' : undefined,
-        emissiveIntensity: isLgt ? litIntensity(1.9, 1.1) : undefined,
       });
 
       if (el.category === 'footing' && el.shapeProfile === 'cylindrical') {

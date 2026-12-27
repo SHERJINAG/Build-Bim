@@ -267,5 +267,39 @@ test('both new Elevation Model Houses generate 100% clash-free BIM with rich ext
     assert.ok(boq.length > 25, `${preset.name} must generate a complete BOQ`);
     assert.ok(boq.some((b) => b.itemNo === 'Q-EB-MTR'));
     assert.ok(boq.some((b) => b.itemNo === 'Q-MOT-PMP'));
+    assert.ok(boq.some((b) => b.itemNo === 'Q-EXT-LGT' && b.amountInr > 0), `${preset.name} BOQ must include Q-EXT-LGT`);
+    assert.ok(boq.some((b) => b.itemNo === 'Q-TOP-SPT' && b.amountInr > 0), `${preset.name} BOQ must include Q-TOP-SPT`);
+    assert.ok(boq.some((b) => b.itemNo === 'Q-TOP-LED' && b.amountInr > 0), `${preset.name} BOQ must include Q-TOP-LED`);
+  }
+});
+
+test('ALL residential house 3D models include external lighting, top lighting, and matching BOQ lines', () => {
+  const housePresets = ALL_BUILDING_PRESETS.filter(
+    (p) => p.buildingType === 'Residential House' || p.buildingType === 'Modern Villa'
+  );
+  assert.ok(housePresets.length >= 30, 'Expected >= 30 residential house presets');
+
+  for (const preset of housePresets) {
+    const spec = buildSpecFromPreset(preset, createDefaultFloorConfigs);
+    const project = generateProjectFromSpec(spec);
+
+    const sconces = project.elements.filter((e) => e.notes === 'facade_updown_sconce');
+    const lanterns = project.elements.filter((e) => e.notes === 'gate_pillar_lantern');
+    const uplighters = project.elements.filter((e) => e.notes === 'ground_uplighter');
+    const soffitSpots = project.elements.filter((e) => e.notes === 'top_soffit_spot');
+    const fasciaStrips = project.elements.filter((e) => e.notes === 'top_fascia_strip');
+
+    assert.ok(sconces.length >= 2, `${preset.id} missing facade sconces`);
+    assert.ok(lanterns.length >= 2, `${preset.id} missing gate lanterns`);
+    assert.ok(uplighters.length >= 2, `${preset.id} missing ground uplighters`);
+    assert.ok(soffitSpots.length >= 4, `${preset.id} missing top soffit downlights`);
+    assert.ok(fasciaStrips.length >= 1, `${preset.id} missing top fascia glow strip`);
+
+    const qty = extractQuantities(project, 'metric');
+    const boq = extractBOQ(project, qty);
+    for (const code of ['Q-EXT-LGT', 'Q-TOP-SPT', 'Q-TOP-LED']) {
+      const line = boq.find((b) => b.itemNo === code);
+      assert.ok(line && line.quantity > 0 && line.amountInr > 0, `${preset.id} missing valid BOQ line ${code}`);
+    }
   }
 });

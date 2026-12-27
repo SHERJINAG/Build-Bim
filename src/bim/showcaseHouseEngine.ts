@@ -10,6 +10,7 @@ import type {
 import type { CeilingVersionStyle, ElevationVersionStyle } from './ceilingElevationEngine';
 import { TRENDING_UNDER_STAIR_MAP } from './trendingHousesEngine';
 import { SOUTH_INDIA_UNDER_STAIR_MAP } from './southIndiaHousesEngine';
+import { ELEVATION_UNDER_STAIR_MAP } from './elevationHousesEngine';
 
 /**
  * 10 Innovative Under-Staircase Architectural Ideas
@@ -586,6 +587,9 @@ function hashString(str: string): number {
 }
 
 export function resolveUnderStairIdea(spec: ProjectSpec): UnderStairIdeaId {
+  if (spec.modelPresetId && ELEVATION_UNDER_STAIR_MAP[spec.modelPresetId]) {
+    return ELEVATION_UNDER_STAIR_MAP[spec.modelPresetId];
+  }
   if (spec.modelPresetId && SOUTH_INDIA_UNDER_STAIR_MAP[spec.modelPresetId]) {
     return SOUTH_INDIA_UNDER_STAIR_MAP[spec.modelPresetId];
   }

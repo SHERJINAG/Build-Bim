@@ -22,6 +22,7 @@ import {
   parseUnderStairIdea,
   resolveUnderStairIdea,
 } from './showcaseHouseEngine';
+import { classifyArchitecturalLight } from './elevationHousesEngine';
 
 export function computeRouteLengthM(el: BimElement): number {
   if (el.routePoints && el.routePoints.length >= 2) {
@@ -1432,6 +1433,62 @@ export function extractQuantities(
     );
   }
 
+  // 19. External Architectural Lighting & Top Roof/Soffit Lighting (all houses)
+  const extArchLights = project.elements.filter(
+    (e) => classifyArchitecturalLight(e) === 'external'
+  );
+  if (extArchLights.length > 0) {
+    const sconces = extArchLights.filter((e) => e.notes === 'facade_updown_sconce').length;
+    const lanterns = extArchLights.filter((e) => e.notes === 'gate_pillar_lantern').length;
+    const uplighters = extArchLights.filter((e) => e.notes === 'ground_uplighter').length;
+    pushItem(
+      'Q-EXT-LGT',
+      'Exterior Architectural Lighting',
+      'Exterior',
+      'Facade & Compound',
+      'External Facade Up-Down Sconces, Gate Pier Lanterns & Brass Ground Uplighters',
+      `${sconces} sconces + ${lanterns} gate lanterns + ${uplighters} ground uplighters`,
+      extArchLights.length,
+      'Nos'
+    );
+  }
+
+  const topSoffitSpots = project.elements.filter(
+    (e) => classifyArchitecturalLight(e) === 'top_spot'
+  );
+  if (topSoffitSpots.length > 0) {
+    pushItem(
+      'Q-TOP-SPT',
+      'Top Roof & Soffit Lighting',
+      'Exterior',
+      'Terrace & Porch Soffits',
+      'Top Overhang & Porch Recessed Warm LED Soffit Downlights (7W IP65)',
+      `${topSoffitSpots.length} recessed IP65 soffit puck downlights`,
+      topSoffitSpots.length,
+      'Nos'
+    );
+  }
+
+  const topFasciaStrips = project.elements.filter(
+    (e) => classifyArchitecturalLight(e) === 'top_strip'
+  );
+  if (topFasciaStrips.length > 0) {
+    const stripLenM = topFasciaStrips.reduce(
+      (s, e) => s + Math.max(e.dimensions[0], e.dimensions[2]),
+      0
+    );
+    pushItem(
+      'Q-TOP-LED',
+      'Top Roof & Soffit Lighting',
+      'Exterior',
+      'Roof Fascia & Balcony Coves',
+      'Top Roof Fascia & Balcony Cove Continuous Warm LED Glow Strip (24V IP67)',
+      `${topFasciaStrips.length} continuous linear LED runs × Σ Length`,
+      stripLenM,
+      'm'
+    );
+  }
+
   return items;
 }
 
@@ -1542,6 +1599,9 @@ export function extractBOQ(
     'Q-WRD': { section: '5B. Showcase & Lifestyle Upgrades', spec: 'HDHMR dual-tone floor-to-ceiling hinged/sliding bedroom wardrobe w/ tinted mirror panel, soft-close channels & overhead loft', rateInr: 14800, materialShare: 0.76, tierScope: 'int' },
     'Q-PHO': { section: '5B. Showcase & Lifestyle Upgrades', spec: 'Curated wall-mounted framed placeholder art/photo gallery points incl. matte mount, acrylic glass & concealed wall cleats', rateInr: 3600, materialShare: 0.78, tierScope: 'int' },
     'Q-EXT-BAY': { section: '7B. External Rear Bathroom & Wash Bay', spec: 'Anti-skid flamed granite outdoor rear utility wash bay floor apron, lean-to weatherproof pergola & granite scrubbing counter', rateInr: 3450, materialShare: 0.70, tierScope: 'ext' },
+    'Q-EXT-LGT': { section: '7. External Site & Utilities', spec: 'IP65 architectural bi-directional up-down facade wall sconces (2×6W 3000K), die-cast gate pier cube lanterns (12W) & IP67 brass ground well uplighters w/ weatherproof conduits & drivers', rateInr: 4250, materialShare: 0.76, tierScope: 'ext' },
+    'Q-TOP-SPT': { section: '7. External Site & Utilities', spec: 'IP65 anti-glare recessed warm LED soffit puck downlights (7W 3000K) across roof overhangs, cantilevered balcony canopies & porch soffits incl. concealed wiring', rateInr: 1450, materialShare: 0.74, tierScope: 'ext' },
+    'Q-TOP-LED': { section: '7. External Site & Utilities', spec: 'IP67 silicone-diffused 24V linear LED fascia & balcony cove glow strip (12W/m 3000K) inside anodized aluminum profile w/ waterproof SMPS driver', rateInr: 980, materialShare: 0.78, tierScope: 'ext' },
   };
 
   const boq: BoqItem[] = [];
